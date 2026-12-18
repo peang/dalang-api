@@ -1,0 +1,30 @@
+{
+  "name": "dalang-api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.19" },
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:node": "node --experimental-strip-types src/entry/node.ts",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply dalang --local",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "check:imports": "node scripts/check-imports.mjs",
+    "smoke:node": "node scripts/smoke-node.mjs",
+    "ci": "npm run typecheck && npm run check:imports && npm test && npm run smoke:node"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.3",
+    "zod": "^4.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.60.0"
+  }
+}
