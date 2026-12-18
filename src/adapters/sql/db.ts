@@ -9,3 +9,7 @@ export interface SqlDb {
 /** True when the driver error is a UNIQUE / PRIMARY KEY violation (same text on D1 and node:sqlite). */
 export const isUniqueViolation = (err: unknown): boolean =>
   err instanceof Error && /UNIQUE constraint failed|SQLITE_CONSTRAINT_PRIMARYKEY/.test(`${err.message} ${(err as { cause?: Error }).cause?.message ?? ""}`);
+
+/** True when the driver error is a FOREIGN KEY violation. */
+export const isForeignKeyViolation = (err: unknown): boolean =>
+  err instanceof Error && /FOREIGN KEY constraint failed/.test(`${err.message} ${(err as { cause?: Error }).cause?.message ?? ""}`);

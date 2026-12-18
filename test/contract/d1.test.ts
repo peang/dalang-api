@@ -6,6 +6,7 @@ import { getPlatformProxy } from "wrangler";
 import { d1Db } from "../../src/adapters/cloudflare/d1.ts";
 import { SqlAgentRepository } from "../../src/adapters/sql/agents.ts";
 import { agentRepositoryContract } from "./agent-repository.ts";
+import { runRepositoryContract } from "./run-repository.ts";
 
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>;
 const migrations = join(import.meta.dirname, "../../migrations");
@@ -15,13 +16,18 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => proxy?.dispose());
 
-agentRepositoryContract("d1", async () => {
+async function freshDb(): Promise<D1Database> {
   const db = proxy.env.DB;
-  await db.exec("DROP TABLE IF EXISTS agents");
+  await db.prepare("DROP TABLE IF EXISTS bridges").run();
+  await db.prepare("DROP TABLE IF EXISTS runs").run();
+  await db.prepare("DROP TABLE IF EXISTS agents").run();
   for (const f of readdirSync(migrations).filter((n) => n.endsWith(".sql")).sort()) {
     // D1's exec() takes one statement per line, so strip comments and fold each statement onto one line.
     const sql = readFileSync(join(migrations, f), "utf8").replace(/--.*$/gm, "").replace(/\s+/g, " ").trim();
     for (const stmt of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
   }
-  return new SqlAgentRepository(d1Db(db));
-});
+  return db;
+}
+
+agentRepositoryContract("d1", async () => new SqlAgentRepository(d1Db(await freshDb())));
+runRepositoryContract("d1", async () => d1Db(await freshDb()));

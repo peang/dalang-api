@@ -8,6 +8,8 @@ const RULES = [
   { dir: "src/core", allow: [/^zod$/, /^\.\.?\//], deny: [/\/(adapters|entry|http)\//] },
   { dir: "src/http", allow: [/^zod$/, /^hono(\/|$)/, /^\.\.?\//], deny: [/\/(adapters|entry)\//] },
   { dir: "src/adapters/sql", allow: [/^\.\.?\//], deny: [/\/(cloudflare|node|memory)\//, /\/(entry|http)\//] },
+
+
 ];
 
 const files = (dir) =>

@@ -1,2 +1,3 @@
 # Copy to .dev.vars for `npm run dev` (wrangler). Node reads the same names from the environment.
 DALANG_API_TOKEN=ganti-dengan-token-acak-minimal-32-karakter
+# DALANG_BRIDGE_PUBLIC_KEY ada di wrangler.jsonc vars (bukan rahasia)

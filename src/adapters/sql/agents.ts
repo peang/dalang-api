@@ -1,7 +1,7 @@
 import type { Agent } from "../../core/agent.ts";
 import { DomainError } from "../../core/errors.ts";
 import type { AgentRepository } from "../../core/ports.ts";
-import { isUniqueViolation, type SqlDb, type SqlValue } from "./db.ts";
+import { isForeignKeyViolation, isUniqueViolation, type SqlDb, type SqlValue } from "./db.ts";
 
 interface Row {
   id: string;
@@ -78,7 +78,12 @@ export class SqlAgentRepository implements AgentRepository {
   }
 
   async remove(id: string): Promise<boolean> {
-    const { changes } = await this.db.run(`DELETE FROM agents WHERE id = ?`, [id]);
-    return changes > 0;
+    try {
+      const { changes } = await this.db.run(`DELETE FROM agents WHERE id = ?`, [id]);
+      return changes > 0;
+    } catch (err) {
+      if (isForeignKeyViolation(err)) throw new DomainError("conflict", `Agent "${id}" udah punya riwayat run. Pause aja, jangan dihapus`);
+      throw err;
+    }
   }
 }
