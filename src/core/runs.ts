@@ -1,22 +1,24 @@
 import { RuntimeKind } from "./agent.ts";
 import { DomainError } from "./errors.ts";
-import type { AgentRepository, Clock, Ids, RunRepository } from "./ports.ts";
+import type { AgentRepository, BridgeNotifier, Clock, Ids, RunRepository } from "./ports.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSpec } from "./run.ts";
 import { parse } from "./validate.ts";
 
-/** The task queue: Dalang decides what runs and how many at once; runners only execute. */
+/** The task queue: Dalang decides what runs and how many at once; bridges only execute. */
 export class RunService {
   private readonly runs: RunRepository;
   private readonly agents: AgentRepository;
   private readonly clock: Clock;
   private readonly ids: Ids;
+  private readonly notifier: BridgeNotifier;
 
-  constructor(deps: { runs: RunRepository; agents: AgentRepository; clock: Clock; ids: Ids }) {
+  constructor(deps: { runs: RunRepository; agents: AgentRepository; clock: Clock; ids: Ids; notifier: BridgeNotifier }) {
     this.runs = deps.runs;
     this.agents = deps.agents;
     this.clock = deps.clock;
     this.ids = deps.ids;
+    this.notifier = deps.notifier;
   }
 
   async create(input: unknown): Promise<Run> {
@@ -28,7 +30,7 @@ export class RunService {
       prompt: data.prompt,
       status: "queued",
       timeoutMs: data.timeoutMinutes * 60_000,
-      runnerId: null,
+      bridgeId: null,
       model: null,
       output: null,
       error: null,
@@ -41,6 +43,8 @@ export class RunService {
       finishedAt: null,
     };
     await this.runs.insert(run);
+    // Best effort: a bridge that misses the push still finds the run on its next poll.
+    await this.notifier.notify().catch(() => {});
     return run;
   }
 
@@ -62,11 +66,11 @@ export class RunService {
     return this.get(id);
   }
 
-  /** Called by a runner. Returns the next task for its runtime, or null when there is nothing it may start. */
+  /** Called by a bridge. Returns the next task for its runtime, or null when there is nothing it may start. */
   async claim(input: unknown): Promise<{ run: Run; spec: RunSpec } | null> {
     const req = parse(ClaimRequest, input);
     const runtime = parse(RuntimeKind, req.runtime);
-    const run = await this.runs.claimNext({ runtime, runnerId: req.runnerId, now: this.clock.now(), graceMs: RUN_GRACE_MS });
+    const run = await this.runs.claimNext({ runtime, bridgeId: req.bridgeId, now: this.clock.now(), graceMs: RUN_GRACE_MS });
     if (!run) return null;
     const agent = await this.agents.get(run.agentId);
     if (!agent) throw new DomainError("not_found", `Agent "${run.agentId}" gak ada`);
@@ -81,12 +85,14 @@ export class RunService {
     return { run, spec };
   }
 
-  /** Called by the runner that claimed the run. */
-  async complete(id: string, runnerId: string, input: unknown): Promise<Run> {
+  /** Called by the bridge that claimed the run. */
+  async complete(id: string, bridgeId: string, input: unknown): Promise<Run> {
     const outcome = parse(RunOutcome, input);
-    if (!(await this.runs.finish({ id, runnerId, outcome, now: this.clock.now() }))) {
-      throw new DomainError("conflict", `Run "${id}" bukan lagi jalan di runner ini`);
+    if (!(await this.runs.finish({ id, bridgeId, outcome, now: this.clock.now() }))) {
+      throw new DomainError("conflict", `Run "${id}" bukan lagi jalan di bridge ini`);
     }
+    // A slot just freed up: queued runs of the same agent may start now.
+    await this.notifier.notify().catch(() => {});
     return this.get(id);
   }
 }

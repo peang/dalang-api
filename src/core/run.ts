@@ -28,7 +28,7 @@ export interface Run {
   prompt: string;
   status: RunStatus;
   timeoutMs: number;
-  runnerId: string | null;
+  bridgeId: string | null;
   model: string | null;
   output: string | null;
   error: string | null;
@@ -51,7 +51,7 @@ export interface RunSpec {
   timeoutMs: number;
 }
 
-/** What the runner reports back. */
+/** What the bridge reports back. */
 export const RunOutcome = z.object({
   ok: z.boolean(),
   output: z.string().max(1_000_000).default(""),
@@ -64,8 +64,8 @@ export type RunOutcome = z.output<typeof RunOutcome>;
 
 export const ClaimRequest = z.object({
   runtime: z.string().min(1).max(40),
-  runnerId: z.string().trim().min(1).max(80),
+  bridgeId: z.string().trim().min(1).max(80),
 });
 
-/** Grace on top of the run's own timeout before Dalang gives up on a silent runner. */
+/** Grace on top of the run's own timeout before Dalang gives up on a silent bridge. */
 export const RUN_GRACE_MS = 5 * 60_000;

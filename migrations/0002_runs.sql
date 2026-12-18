@@ -1,4 +1,4 @@
--- One row per task Dalang hands to an agent. The runner on the runtime's machine claims queued rows,
+-- One row per task Dalang hands to an agent. The bridge on the runtime's machine claims queued rows,
 -- runs them and reports back. Parallel limit per agent = agents.max_parallel, checked at claim time.
 CREATE TABLE runs (
   id           TEXT PRIMARY KEY,
@@ -6,7 +6,7 @@ CREATE TABLE runs (
   prompt       TEXT NOT NULL,
   status       TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')),
   timeout_ms   INTEGER NOT NULL,
-  runner_id    TEXT,                 -- which runner claimed it
+  bridge_id    TEXT,                 -- which bridge claimed it
   model        TEXT,                 -- model the run used (snapshot of the agent at claim time)
   output       TEXT,
   error        TEXT,

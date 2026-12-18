@@ -13,6 +13,14 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Holds dalang-bridge's socket (see src/adapters/cloudflare/hub-do.ts).
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "DalangHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DalangHub"] }],
+  "vars": {
+    // Ed25519 public key of dalang-bridge (not a secret). Private half: DALANG_BRIDGE_PRIVATE_KEY on the Mac mini.
+    // Make a pair with `npm run bridge:keygen`. Empty = bridge disabled.
+    "DALANG_BRIDGE_PUBLIC_KEY": ""
+  },
   // DALANG_API_TOKEN is a secret: `wrangler secret put DALANG_API_TOKEN` (local: .dev.vars)
   "observability": { "enabled": true }
 }

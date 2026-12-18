@@ -8,8 +8,8 @@ const RULES = [
   { dir: "src/core", allow: [/^zod$/, /^\.\.?\//], deny: [/\/(adapters|entry|http)\//] },
   { dir: "src/http", allow: [/^zod$/, /^hono(\/|$)/, /^\.\.?\//], deny: [/\/(adapters|entry)\//] },
   { dir: "src/adapters/sql", allow: [/^\.\.?\//], deny: [/\/(cloudflare|node|memory)\//, /\/(entry|http)\//] },
-  // The runner talks to Dalang over HTTP only: it never imports the API side (http/, sql, cloudflare).
-  { dir: "src/runner", allow: [/^\.\.?\//], deny: [/\/(adapters|entry|http)\//] },
+
+
 ];
 
 const files = (dir) =>

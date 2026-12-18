@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { RunnerService } from "../../core/runners.ts";
+import type { BridgeService } from "../../core/bridges.ts";
 import type { RunService } from "../../core/runs.ts";
 
 export function runRoutes(runs: RunService) {
@@ -10,11 +10,11 @@ export function runRoutes(runs: RunService) {
     .post("/:id/cancel", async (c) => c.json({ run: await runs.cancel(c.req.param("id")) }));
 }
 
-/** What a runner on the runtime's machine calls. Outbound from that machine only: Dalang never calls it. */
-export function runnerRoutes(runs: RunService, runners: RunnerService) {
+/** What a bridge on the runtime's machine calls. Outbound from that machine only: Dalang never calls it. */
+export function bridgeRoutes(runs: RunService, bridges: BridgeService) {
   return new Hono()
     .post("/heartbeat", async (c) => {
-      await runners.heartbeat(c.req.header("x-runner-id") ?? "", await c.req.json());
+      await bridges.heartbeat(c.req.header("x-bridge-id") ?? "", await c.req.json());
       return c.body(null, 204);
     })
     .post("/claim", async (c) => {
@@ -22,7 +22,7 @@ export function runnerRoutes(runs: RunService, runners: RunnerService) {
       return claimed ? c.json(claimed) : c.body(null, 204);
     })
     .post("/runs/:id/complete", async (c) => {
-      const runnerId = c.req.header("x-runner-id") ?? "";
-      return c.json({ run: await runs.complete(c.req.param("id"), runnerId, await c.req.json()) });
+      const bridgeId = c.req.header("x-bridge-id") ?? "";
+      return c.json({ run: await runs.complete(c.req.param("id"), bridgeId, await c.req.json()) });
     });
 }

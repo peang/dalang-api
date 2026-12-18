@@ -2,7 +2,7 @@
 // product: no D1, DO, R2 or KV here. Adapters in src/adapters/* implement them.
 import type { Agent, RuntimeKind } from "./agent.ts";
 import type { Run, RunFilter, RunOutcome, RunSpec } from "./run.ts";
-import type { RunnerState } from "./runner.ts";
+import type { BridgeState } from "./bridge.ts";
 
 export interface AgentRepository {
   list(): Promise<Agent[]>;
@@ -21,29 +21,36 @@ export interface RunRepository {
   list(filter: RunFilter): Promise<Run[]>;
   /**
    * Atomically moves the oldest queued run of an active agent on `runtime` to running, skipping agents that
-   * already run `max_parallel` tasks. Fails running rows whose `expires_at` passed first, so a dead runner
+   * already run `max_parallel` tasks. Fails running rows whose `expires_at` passed first, so a dead bridge
    * never holds a slot forever.
    */
-  claimNext(args: { runtime: RuntimeKind; runnerId: string; now: number; graceMs: number }): Promise<Run | null>;
-  /** Finishes a running run claimed by `runnerId`. Returns false when it is not that runner's running run. */
-  finish(args: { id: string; runnerId: string; outcome: RunOutcome; now: number }): Promise<boolean>;
+  claimNext(args: { runtime: RuntimeKind; bridgeId: string; now: number; graceMs: number }): Promise<Run | null>;
+  /** Finishes a running run claimed by `bridgeId`. Returns false when it is not that bridge's running run. */
+  finish(args: { id: string; bridgeId: string; outcome: RunOutcome; now: number }): Promise<boolean>;
   /** queued -> cancelled. Returns false when the run is not queued. */
   cancelQueued(id: string, now: number): Promise<boolean>;
 }
 
 /**
  * Runs one task on one runtime (Hermes now; OpenClaw, Codex, Claude Code later). Implemented on the machine the
- * runtime lives on, by the runner, never inside the API. Same contract for every runtime.
+ * runtime lives on, by the bridge, never inside the API. Same contract for every runtime.
  */
 export interface AgentRuntime {
   readonly kind: RuntimeKind;
   run(spec: RunSpec, signal: AbortSignal): Promise<RunOutcome>;
 }
 
-export interface RunnerRepository {
-  save(state: RunnerState): Promise<void>;
-  list(): Promise<RunnerState[]>;
+export interface BridgeRepository {
+  save(state: BridgeState): Promise<void>;
+  list(): Promise<BridgeState[]>;
 }
+
+/** Wakes connected bridges when there is new work. Cloudflare: the hub Durable Object; Node: the ws server. */
+export interface BridgeNotifier {
+  notify(): Promise<void>;
+}
+
+export const noNotifier: BridgeNotifier = { notify: async () => {} };
 
 export interface Ids {
   newId(): string;

@@ -9,7 +9,7 @@ interface Row {
   prompt: string;
   status: string;
   timeout_ms: number;
-  runner_id: string | null;
+  bridge_id: string | null;
   model: string | null;
   output: string | null;
   error: string | null;
@@ -23,7 +23,7 @@ interface Row {
 }
 
 const COLUMNS =
-  "id, agent_id, prompt, status, timeout_ms, runner_id, model, output, error, session_id, tokens, cost_usd, created_at, started_at, expires_at, finished_at";
+  "id, agent_id, prompt, status, timeout_ms, bridge_id, model, output, error, session_id, tokens, cost_usd, created_at, started_at, expires_at, finished_at";
 
 const num = (v: number | null) => (v === null ? null : Number(v));
 
@@ -33,7 +33,7 @@ const toRun = (r: Row): Run => ({
   prompt: r.prompt,
   status: r.status as Run["status"],
   timeoutMs: Number(r.timeout_ms),
-  runnerId: r.runner_id,
+  bridgeId: r.bridge_id,
   model: r.model,
   output: r.output,
   error: r.error,
@@ -54,7 +54,7 @@ export class SqlRunRepository implements RunRepository {
 
   async insert(run: Run): Promise<void> {
     await this.db.run(`INSERT INTO runs (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
-      run.id, run.agentId, run.prompt, run.status, run.timeoutMs, run.runnerId, run.model, run.output, run.error,
+      run.id, run.agentId, run.prompt, run.status, run.timeoutMs, run.bridgeId, run.model, run.output, run.error,
       run.sessionId, run.tokens ? JSON.stringify(run.tokens) : null, run.costUsd, run.createdAt, run.startedAt,
       run.expiresAt, run.finishedAt,
     ]);
@@ -74,16 +74,16 @@ export class SqlRunRepository implements RunRepository {
     return (await this.db.all<Row>(sql, [...params, filter.limit])).map(toRun);
   }
 
-  async claimNext({ runtime, runnerId, now, graceMs }: { runtime: RuntimeKind; runnerId: string; now: number; graceMs: number }): Promise<Run | null> {
+  async claimNext({ runtime, bridgeId, now, graceMs }: { runtime: RuntimeKind; bridgeId: string; now: number; graceMs: number }): Promise<Run | null> {
     await this.db.run(
-      `UPDATE runs SET status = 'failed', error = 'Runner gak ngabarin sampai batas waktu', finished_at = ?
+      `UPDATE runs SET status = 'failed', error = 'Bridge gak ngabarin sampai batas waktu', finished_at = ?
        WHERE status = 'running' AND expires_at < ?`,
       [now, now],
     );
-    // One statement, so the slot check and the claim cannot interleave with another runner's claim.
+    // One statement, so the slot check and the claim cannot interleave with another bridge's claim.
     const [row] = await this.db.all<Row>(
       `UPDATE runs
-         SET status = 'running', runner_id = ?, started_at = ?, expires_at = ? + timeout_ms + ?,
+         SET status = 'running', bridge_id = ?, started_at = ?, expires_at = ? + timeout_ms + ?,
              model = (SELECT a.model FROM agents a WHERE a.id = runs.agent_id)
        WHERE status = 'queued' AND id = (
          SELECT r.id FROM runs r JOIN agents a ON a.id = r.agent_id
@@ -92,18 +92,18 @@ export class SqlRunRepository implements RunRepository {
           ORDER BY r.created_at, r.id
           LIMIT 1)
        RETURNING ${COLUMNS}`,
-      [runnerId, now, now, graceMs, runtime],
+      [bridgeId, now, now, graceMs, runtime],
     );
     return row ? toRun(row) : null;
   }
 
-  async finish({ id, runnerId, outcome, now }: { id: string; runnerId: string; outcome: RunOutcome; now: number }): Promise<boolean> {
+  async finish({ id, bridgeId, outcome, now }: { id: string; bridgeId: string; outcome: RunOutcome; now: number }): Promise<boolean> {
     const { changes } = await this.db.run(
       `UPDATE runs SET status = ?, output = ?, error = ?, session_id = ?, tokens = ?, cost_usd = ?, finished_at = ?
-       WHERE id = ? AND runner_id = ? AND status = 'running'`,
+       WHERE id = ? AND bridge_id = ? AND status = 'running'`,
       [
         outcome.ok ? "succeeded" : "failed", outcome.output, outcome.error, outcome.sessionId,
-        JSON.stringify(outcome.tokens), outcome.costUsd, now, id, runnerId,
+        JSON.stringify(outcome.tokens), outcome.costUsd, now, id, bridgeId,
       ],
     );
     return changes > 0;
