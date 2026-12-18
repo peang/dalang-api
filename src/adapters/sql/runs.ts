@@ -115,10 +115,12 @@ export class SqlRunRepository implements RunRepository {
 
   async finish({ id, bridgeId, outcome, now }: { id: string; bridgeId: string; outcome: RunOutcome; now: number }): Promise<boolean> {
     const { changes } = await this.db.run(
-      `UPDATE runs SET status = ?, output = ?, error = ?, session_id = ?, tokens = ?, cost_usd = ?, finished_at = ?
+      // A run the user asked to stop ends as cancelled, not failed, unless it finished fine anyway.
+      `UPDATE runs SET status = CASE WHEN ? = 1 THEN 'succeeded' WHEN stop_requested_at IS NOT NULL THEN 'cancelled' ELSE 'failed' END,
+              output = ?, error = ?, session_id = ?, tokens = ?, cost_usd = ?, finished_at = ?
        WHERE id = ? AND bridge_id = ? AND status = 'running'`,
       [
-        outcome.ok ? "succeeded" : "failed", outcome.output, outcome.error, outcome.sessionId,
+        outcome.ok ? 1 : 0, outcome.output, outcome.error, outcome.sessionId,
         JSON.stringify(outcome.tokens), outcome.costUsd, now, id, bridgeId,
       ],
     );

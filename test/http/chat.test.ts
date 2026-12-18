@@ -131,7 +131,8 @@ describe("chat", () => {
     const stopped = await json(await t.call("POST", `/v1/runs/${run.id}/stop`));
     expect(stopped.run).toMatchObject({ status: "running", stopRequestedAt: t.clock.t });
     expect(bridge.socket.sent.map((f) => JSON.parse(f))).toContainEqual({ t: "stop", runId: run.id });
-    await t.asBridge("POST", `/v1/bridge/runs/${run.id}/complete`, { ok: false, error: "Dihentikan" });
+    const done = await json(await t.asBridge("POST", `/v1/bridge/runs/${run.id}/complete`, { ok: false, error: "Dihentikan", tokens: { input_tokens: 9 } }));
+    expect(done.run).toMatchObject({ status: "cancelled", error: "Dihentikan", tokens: { input_tokens: 9 } });
     expect((await t.call("POST", `/v1/runs/${run.id}/stop`)).status).toBe(409);
 
     const queued = (await json(await t.send("lagi"))).run;

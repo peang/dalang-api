@@ -98,6 +98,7 @@ export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>
       expect(await runs.requestStop("1", 14)).toBe(true);
       expect((await runs.get("1"))?.stopRequestedAt).toBe(14);
       await runs.finish({ id: "1", bridgeId: "r1", outcome: { ok: false, output: "", error: "Dihentikan", sessionId: null, tokens: {}, costUsd: null }, now: 20 });
+      expect((await runs.get("1"))?.status).toBe("cancelled"); // stopped by the user, not an error
       expect(await events.append("1", "r1", [ev(4, "late")], 21)).toEqual([]); // finished
       expect(await runs.requestStop("1", 22)).toBe(false);
     });
