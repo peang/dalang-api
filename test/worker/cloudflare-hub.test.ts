@@ -78,4 +78,48 @@ describe("Cloudflare entry (local workerd)", () => {
     await until((m) => m.includes('"work"'));
     ws.close();
   });
+
+  it("streams a chat answer from the bridge socket through the Durable Object, and passes stop on", async () => {
+    const ws = new WebSocket(`ws://${base}/v1/bridge/connect`, { headers: { authorization: await bridgeAuth(Date.now()) } });
+    const got: string[] = [];
+    ws.on("message", (d) => got.push(d.toString()));
+    await new Promise((r, j) => (ws.once("open", r), ws.once("error", j)));
+    ws.send(JSON.stringify({ t: "hello", bridgeId: "mac-mini", runtimes: ["hermes"], concurrency: 2, version: null, startedAt: Date.now() }));
+    for (let i = 0; i < 100 && !got.some((m) => m.includes("welcome")); i++) await new Promise((r) => setTimeout(r, 50));
+
+    const asBridge = async (path: string, body: unknown) =>
+      fetch(`http://${base}${path}`, {
+        method: "POST",
+        headers: { authorization: await bridgeAuth(Date.now()), "x-bridge-id": "mac-mini", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    // Drain whatever the earlier test queued, then chat with a fresh agent (seno's only slot is taken).
+    while ((await asBridge("/v1/bridge/claim", { runtime: "hermes", bridgeId: "mac-mini" })).status === 200);
+    await api("POST", "/v1/agents", { id: "pepen", name: "Pepen", role: "pm", profile: "pm", provider: "anthropic", model: "m" });
+
+    const { conversation } = (await (await api("POST", "/v1/conversations", { agentId: "pepen" })).json()) as { conversation: { id: string } };
+    const { run } = (await (await api("POST", `/v1/conversations/${conversation.id}/messages`, { text: "halo" })).json()) as { run: { id: string } };
+    expect((await asBridge("/v1/bridge/claim", { runtime: "hermes", bridgeId: "mac-mini" })).status).toBe(200);
+
+    const res = await api("GET", `/v1/runs/${run.id}/events`);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const body = res.text();
+    ws.send(JSON.stringify({ t: "events", runId: run.id, events: [{ seq: 1, type: "text", data: { text: "Ha" } }] }));
+    ws.send(JSON.stringify({ t: "events", runId: run.id, events: [{ seq: 2, type: "text", data: { text: "lo" } }] }));
+    await new Promise((r) => setTimeout(r, 300));
+
+    expect((await api("POST", `/v1/runs/${run.id}/stop`)).status).toBe(200);
+    for (let i = 0; i < 100 && !got.some((m) => m.includes('"stop"')); i++) await new Promise((r) => setTimeout(r, 50));
+    expect(got.map((m) => (m.startsWith("{") ? JSON.parse(m) : m))).toContainEqual({ t: "stop", runId: run.id });
+
+    expect((await asBridge(`/v1/bridge/runs/${run.id}/complete`, { ok: false, output: "Halo", error: "Dihentikan", sessionId: "s1" })).status).toBe(200);
+    const text = await body;
+    expect(text).toContain('event: text\ndata: {"seq":1,"text":"Ha"}');
+    expect(text).toContain('event: text\ndata: {"seq":2,"text":"lo"}');
+    expect(text).toContain('event: end\ndata: {"status":"failed","output":"Halo","error":"Dihentikan","sessionId":"s1"}');
+
+    const conv = (await (await api("GET", `/v1/conversations/${conversation.id}`)).json()) as { conversation: { sessionId: string } };
+    expect(conv.conversation.sessionId).toBe("s1");
+    ws.close();
+  });
 });

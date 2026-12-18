@@ -5,8 +5,10 @@ import { verifyBridge } from "../../core/auth/bridge-signature.ts";
 import { BridgeService } from "../../core/bridges.ts";
 import { HubCore, type HubSocket } from "../../core/hub/hub.ts";
 import { KEEPALIVE_PING, KEEPALIVE_PONG } from "../../core/hub/protocol.ts";
-import { systemClock } from "../../core/ports.ts";
+import { systemClock, type Hub } from "../../core/ports.ts";
 import { SqlBridgeRepository } from "../sql/bridges.ts";
+import { SqlRunEventRepository } from "../sql/run-events.ts";
+import { SqlRunRepository } from "../sql/runs.ts";
 import { d1Db } from "./d1.ts";
 
 export interface HubEnv {
@@ -38,7 +40,13 @@ export class DalangHub extends DurableObject<HubEnv> {
   constructor(ctx: DurableObjectState, env: HubEnv) {
     super(ctx, env);
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(KEEPALIVE_PING, KEEPALIVE_PONG));
-    this.core = new HubCore({ bridges: new BridgeService({ repo: new SqlBridgeRepository(d1Db(env.DB)), clock: systemClock }) });
+    const db = d1Db(env.DB);
+    this.core = new HubCore({
+      bridges: new BridgeService({ repo: new SqlBridgeRepository(db), clock: systemClock }),
+      runs: new SqlRunRepository(db),
+      events: new SqlRunEventRepository(db),
+      clock: systemClock,
+    });
   }
 
   private sockets(): HubSocket[] {
@@ -47,7 +55,14 @@ export class DalangHub extends DurableObject<HubEnv> {
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
+    const q = url.searchParams;
     if (url.pathname === "/notify") return json(200, { notified: this.core.notify(this.sockets()) });
+    if (url.pathname === "/stop") return json(200, { sent: this.core.stop(this.sockets(), q.get("run") ?? "", q.get("bridge") ?? "") });
+    if (url.pathname === "/ended") {
+      await this.core.ended(q.get("run") ?? "");
+      return json(200, { ok: true });
+    }
+    if (url.pathname === "/stream") return new Response(this.core.stream(q.get("run") ?? "", Number(q.get("after") ?? 0)));
     if (url.pathname === "/connect") return this.accept(req);
     return json(404, { error: { code: "not_found", message: "hub route gak ada" } });
   }
@@ -79,11 +94,27 @@ export class DalangHub extends DurableObject<HubEnv> {
   }
 }
 
-/** BridgeNotifier backed by the hub object: the Worker pokes it after a run is queued or a slot frees up. */
-export function hubNotifier(ns: DurableObjectNamespace<DalangHub>) {
+/** The Hub port backed by the hub object. One object ("main") holds every bridge socket and every live stream. */
+export function hubPort(ns: DurableObjectNamespace<DalangHub>): Hub {
+  const call = (path: string, params: Record<string, string | number> = {}) => {
+    const url = new URL(`https://hub${path}`);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
+    return ns.get(ns.idFromName("main")).fetch(url, { method: path === "/stream" ? "GET" : "POST" });
+  };
   return {
     async notify() {
-      await ns.get(ns.idFromName("main")).fetch("https://hub/notify", { method: "POST" });
+      await call("/notify");
+    },
+    async stop(runId, bridgeId) {
+      await call("/stop", { run: runId, bridge: bridgeId });
+    },
+    async ended(runId) {
+      await call("/ended", { run: runId });
+    },
+    async stream(runId, after) {
+      const res = await call("/stream", { run: runId, after });
+      if (!res.body) throw new Error("hub stream tanpa body");
+      return res.body;
     },
   };
 }

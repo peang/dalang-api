@@ -9,6 +9,8 @@ import { attachHub, type NodeHub } from "../../src/adapters/node/hub-ws.ts";
 import { migrate, openSqlite, sqliteDb } from "../../src/adapters/node/sqlite.ts";
 import { SqlAgentRepository } from "../../src/adapters/sql/agents.ts";
 import { SqlBridgeRepository } from "../../src/adapters/sql/bridges.ts";
+import { SqlConversationRepository } from "../../src/adapters/sql/conversations.ts";
+import { SqlRunEventRepository } from "../../src/adapters/sql/run-events.ts";
 import { SqlRunRepository } from "../../src/adapters/sql/runs.ts";
 import { BridgeService } from "../../src/core/bridges.ts";
 import { HubCore } from "../../src/core/hub/hub.ts";
@@ -27,22 +29,35 @@ async function start() {
   migrate(db, join(import.meta.dirname, "../../migrations"));
   const sql = sqliteDb(db);
   const bridges = new SqlBridgeRepository(sql);
+  const runs = new SqlRunRepository(sql);
+  const core = new HubCore({
+    bridges: new BridgeService({ repo: bridges, clock: systemClock }),
+    runs,
+    events: new SqlRunEventRepository(sql),
+    clock: systemClock,
+  });
   let hub: NodeHub | undefined;
   const app = createApp({
     config: { DALANG_API_TOKEN: ADMIN, DALANG_BRIDGE_PUBLIC_KEY: BRIDGE_PUBLIC_KEY },
     agents: new SqlAgentRepository(sql),
-    runs: new SqlRunRepository(sql),
+    runs,
+    conversations: new SqlConversationRepository(sql),
     bridges,
     clock: systemClock,
     ids: { newId: () => crypto.randomUUID() },
-    notifier: { notify: async () => hub?.notify() },
+    hub: {
+      notify: async () => hub?.notify(),
+      stop: async (r, b) => hub?.stop(r, b),
+      ended: async (r) => hub?.ended(r),
+      stream: async (r, a) => hub!.stream(r, a),
+    },
   });
   const server = await new Promise<Server>((resolve) => {
     const s = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" }, () => resolve(s as Server)) as Server;
   });
   hub = attachHub(server, {
     path: BRIDGE_CONNECT_PATH,
-    core: new HubCore({ bridges: new BridgeService({ repo: bridges, clock: systemClock }) }),
+    core,
     publicKey: BRIDGE_PUBLIC_KEY,
     clock: systemClock,
   });

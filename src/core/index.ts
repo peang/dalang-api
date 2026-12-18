@@ -6,3 +6,6 @@ export * from "./ports.ts";
 export * from "./prompt.ts";
 export * from "./run.ts";
 export * from "./runs.ts";
+export * from "./conversation.ts";
+export * from "./conversations.ts";
+export * from "./event.ts";

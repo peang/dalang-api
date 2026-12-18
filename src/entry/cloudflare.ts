@@ -1,8 +1,9 @@
 // Cloudflare Workers entry: picks the Cloudflare adapters and hands them to the shared app.
 import { d1Db } from "../adapters/cloudflare/d1.ts";
-import { DalangHub, hubConnect, hubNotifier } from "../adapters/cloudflare/hub-do.ts";
+import { DalangHub, hubConnect, hubPort } from "../adapters/cloudflare/hub-do.ts";
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
 import { SqlBridgeRepository } from "../adapters/sql/bridges.ts";
+import { SqlConversationRepository } from "../adapters/sql/conversations.ts";
 import { SqlRunRepository } from "../adapters/sql/runs.ts";
 import { loadConfig } from "../core/config.ts";
 import { randomIds, systemClock } from "../core/ports.ts";
@@ -32,10 +33,11 @@ export default {
           config: loadConfig({ ...env }),
           agents: new SqlAgentRepository(db),
           runs: new SqlRunRepository(db),
+          conversations: new SqlConversationRepository(db),
           bridges: new SqlBridgeRepository(db),
           clock: systemClock,
           ids: randomIds,
-          notifier: hubNotifier(env.HUB),
+          hub: hubPort(env.HUB),
         }),
       };
     }

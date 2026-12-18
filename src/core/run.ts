@@ -16,6 +16,7 @@ export type NewRun = z.output<typeof NewRun>;
 export const RunFilter = z.object({
   status: RunStatus.optional(),
   agentId: AgentId.optional(),
+  conversationId: z.string().max(80).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 export type RunFilter = z.output<typeof RunFilter>;
@@ -39,6 +40,11 @@ export interface Run {
   startedAt: number | null;
   expiresAt: number | null;
   finishedAt: number | null;
+  /** Set when the run is one message of a chat. */
+  conversationId: string | null;
+  promptHash: string | null;
+  resumeSessionId: string | null;
+  stopRequestedAt: number | null;
 }
 
 /** Everything a runtime needs to run one task. Built by Dalang at claim time, so role/SOP/model changes apply to the next run without touching the runtime. */
@@ -49,6 +55,9 @@ export interface RunSpec {
   systemPrompt: string;
   prompt: string;
   timeoutMs: number;
+  conversationId: string | null;
+  /** Continue this runtime session instead of starting a new one. Null when the system prompt changed since. */
+  resumeSessionId: string | null;
 }
 
 /** What the bridge reports back. */

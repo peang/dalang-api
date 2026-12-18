@@ -3,11 +3,11 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { verifyBridge } from "../../core/auth/bridge-signature.ts";
-import { HubCore, type HubSocket } from "../../core/hub/hub.ts";
+import { HubCore, localHub, type HubSocket } from "../../core/hub/hub.ts";
 import { KEEPALIVE_PING, KEEPALIVE_PONG } from "../../core/hub/protocol.ts";
-import type { BridgeNotifier, Clock } from "../../core/ports.ts";
+import type { Clock, Hub } from "../../core/ports.ts";
 
-export interface NodeHub extends BridgeNotifier {
+export interface NodeHub extends Hub {
   /** Sockets currently open. For status and tests. */
   size(): number;
   close(): void;
@@ -53,9 +53,7 @@ export function attachHub(server: Server, opts: { path: string; core: HubCore; p
   });
 
   return {
-    async notify() {
-      opts.core.notify([...sockets.values()]);
-    },
+    ...localHub(opts.core, () => [...sockets.values()]),
     size: () => sockets.size,
     close: () => {
       for (const ws of sockets.keys()) ws.terminate();
