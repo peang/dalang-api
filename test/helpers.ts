@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { migrate, openSqlite, sqliteDb } from "../src/adapters/node/sqlite.ts";
 import { SqlAgentRepository } from "../src/adapters/sql/agents.ts";
+import { SqlRunnerRepository } from "../src/adapters/sql/runners.ts";
 import { SqlRunRepository } from "../src/adapters/sql/runs.ts";
 import type { Config } from "../src/core/config.ts";
 import { createApp } from "../src/http/app.ts";
@@ -19,6 +20,7 @@ export function testApp(config: Partial<Config> = {}) {
     config: { DALANG_API_TOKEN: ADMIN, DALANG_RUNNER_TOKEN: RUNNER, ...config },
     agents: new SqlAgentRepository(sql),
     runs: new SqlRunRepository(sql),
+    runners: new SqlRunnerRepository(sql),
     clock,
     ids: { newId: () => `run-${++n}` },
   });

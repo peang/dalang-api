@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { RunnerService } from "../../core/runners.ts";
 import type { RunService } from "../../core/runs.ts";
 
 export function runRoutes(runs: RunService) {
@@ -10,8 +11,12 @@ export function runRoutes(runs: RunService) {
 }
 
 /** What a runner on the runtime's machine calls. Outbound from that machine only: Dalang never calls it. */
-export function runnerRoutes(runs: RunService) {
+export function runnerRoutes(runs: RunService, runners: RunnerService) {
   return new Hono()
+    .post("/heartbeat", async (c) => {
+      await runners.heartbeat(c.req.header("x-runner-id") ?? "", await c.req.json());
+      return c.body(null, 204);
+    })
     .post("/claim", async (c) => {
       const claimed = await runs.claim(await c.req.json());
       return claimed ? c.json(claimed) : c.body(null, 204);

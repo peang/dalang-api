@@ -121,6 +121,21 @@ describe("runs", () => {
     expect((await t.call("DELETE", "/v1/agents/seno")).status).toBe(409);
   });
 
+  it("shows runners online until their heartbeat is a minute old", async () => {
+    const t = await setup();
+    const hb = { runtimes: ["hermes"], running: 1, concurrency: 4, startedAt: 500 };
+    expect((await t.asRunner("POST", "/v1/runner/heartbeat", hb)).status).toBe(204);
+    expect((await t.asRunner("POST", "/v1/runner/heartbeat", hb, "laptop")).status).toBe(204);
+    t.clock.t += 61_000;
+    expect((await t.asRunner("POST", "/v1/runner/heartbeat", { ...hb, running: 2 })).status).toBe(204);
+    const { runners } = await json(await t.call("GET", "/v1/runners"));
+    expect(runners.map((r: { runnerId: string; online: boolean; running: number }) => [r.runnerId, r.online, r.running])).toEqual([
+      ["laptop", false, 1],
+      ["mac-mini", true, 2],
+    ]);
+    expect((await t.asRunner("POST", "/v1/runner/heartbeat", { runtimes: [] })).status).toBe(400);
+  });
+
   it("keeps runner and admin tokens apart, and disables runner routes without a token", async () => {
     const t = await setup();
     expect((await t.call("POST", "/v1/runner/claim", { runtime: "hermes", runnerId: "x" })).status).toBe(401);

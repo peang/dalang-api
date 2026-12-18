@@ -23,6 +23,7 @@ const runner = new Runner({
   runtimes: [new HermesRuntime({ bin: env.HERMES_BIN })],
   concurrency: env.RUNNER_CONCURRENCY,
   pollMs: env.RUNNER_POLL_MS,
+  version: process.env.npm_package_version,
 });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {

@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { AgentService } from "../core/agents.ts";
 import type { Config } from "../core/config.ts";
-import type { AgentRepository, Clock, Ids, RunRepository } from "../core/ports.ts";
+import type { AgentRepository, Clock, Ids, RunnerRepository, RunRepository } from "../core/ports.ts";
+import { RunnerService } from "../core/runners.ts";
 import { RunService } from "../core/runs.ts";
 import { onError } from "./errors.ts";
 import { requireToken } from "./middleware/auth.ts";
@@ -12,6 +13,7 @@ export interface AppDeps {
   config: Config;
   agents: AgentRepository;
   runs: RunRepository;
+  runners: RunnerRepository;
   clock: Clock;
   ids: Ids;
 }
@@ -20,6 +22,7 @@ export interface AppDeps {
 export function createApp(deps: AppDeps) {
   const agents = new AgentService({ repo: deps.agents, clock: deps.clock });
   const runs = new RunService({ runs: deps.runs, agents: deps.agents, clock: deps.clock, ids: deps.ids });
+  const runners = new RunnerService({ repo: deps.runners, clock: deps.clock });
 
   const app = new Hono();
   app.onError(onError);
@@ -32,12 +35,13 @@ export function createApp(deps: AppDeps) {
   admin.use("*", requireToken(deps.config.DALANG_API_TOKEN));
   admin.route("/agents", agentRoutes(agents));
   admin.route("/runs", runRoutes(runs));
+  admin.get("/runners", async (c) => c.json({ runners: await runners.list() }));
 
   const runner = new Hono();
   const runnerToken = deps.config.DALANG_RUNNER_TOKEN;
   if (runnerToken) {
     runner.use("*", requireToken(runnerToken));
-    runner.route("/", runnerRoutes(runs));
+    runner.route("/", runnerRoutes(runs, runners));
   } else {
     runner.all("*", (c) => c.json({ error: { code: "disabled", message: "DALANG_RUNNER_TOKEN belum diisi" } }, 503));
   }

@@ -1,6 +1,7 @@
 // Cloudflare Workers entry: picks the Cloudflare adapters and hands them to the shared app.
 import { d1Db } from "../adapters/cloudflare/d1.ts";
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
+import { SqlRunnerRepository } from "../adapters/sql/runners.ts";
 import { SqlRunRepository } from "../adapters/sql/runs.ts";
 import { loadConfig } from "../core/config.ts";
 import { randomIds, systemClock } from "../core/ports.ts";
@@ -20,7 +21,7 @@ export default {
       const db = d1Db(env.DB);
       cached = {
         env,
-        app: createApp({ config: loadConfig({ ...env }), agents: new SqlAgentRepository(db), runs: new SqlRunRepository(db), clock: systemClock, ids: randomIds }),
+        app: createApp({ config: loadConfig({ ...env }), agents: new SqlAgentRepository(db), runs: new SqlRunRepository(db), runners: new SqlRunnerRepository(db), clock: systemClock, ids: randomIds }),
       };
     }
     return cached.app.fetch(req, env, ctx);

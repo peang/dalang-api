@@ -8,6 +8,7 @@ export interface RunnerOptions {
   concurrency: number;
   pollMs: number;
   log?: (msg: string) => void;
+  version?: string;
 }
 
 /**
@@ -19,6 +20,7 @@ export class Runner {
   private readonly active = new Map<string, Promise<void>>();
   private readonly stopping = new AbortController();
   private readonly log: (msg: string) => void;
+  private readonly startedAt = Date.now();
 
   constructor(opts: RunnerOptions) {
     this.opts = opts;
@@ -64,12 +66,24 @@ export class Runner {
     }
   }
 
+  /** Tells Dalang this runner is alive and how busy it is. Shown by GET /v1/runners. */
+  heartbeat(): Promise<void> {
+    return this.opts.client.heartbeat({
+      runtimes: this.opts.runtimes.map((r) => r.kind),
+      running: this.active.size,
+      concurrency: this.opts.concurrency,
+      version: this.opts.version ?? null,
+      startedAt: this.startedAt,
+    });
+  }
+
   async start(): Promise<void> {
     while (!this.stopping.signal.aborted) {
       try {
+        await this.heartbeat();
         await this.tick();
       } catch (err) {
-        this.log(`claim failed: ${(err as Error).message}`);
+        this.log(`poll failed: ${(err as Error).message}`);
       }
       await new Promise((r) => setTimeout(r, this.opts.pollMs));
     }

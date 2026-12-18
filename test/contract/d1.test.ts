@@ -18,6 +18,7 @@ afterAll(() => proxy?.dispose());
 
 async function freshDb(): Promise<D1Database> {
   const db = proxy.env.DB;
+  await db.prepare("DROP TABLE IF EXISTS runners").run();
   await db.prepare("DROP TABLE IF EXISTS runs").run();
   await db.prepare("DROP TABLE IF EXISTS agents").run();
   for (const f of readdirSync(migrations).filter((n) => n.endsWith(".sql")).sort()) {

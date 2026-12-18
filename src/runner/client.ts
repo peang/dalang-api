@@ -29,6 +29,10 @@ export class DalangClient {
     return res.status === 204 ? null : ((await res.json()) as { run: Run; spec: RunSpec });
   }
 
+  async heartbeat(state: { runtimes: string[]; running: number; concurrency: number; version: string | null; startedAt: number }): Promise<void> {
+    await this.post("/v1/runner/heartbeat", state);
+  }
+
   async complete(runId: string, outcome: RunOutcome): Promise<void> {
     await this.post(`/v1/runner/runs/${encodeURIComponent(runId)}/complete`, outcome);
   }

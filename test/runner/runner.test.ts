@@ -34,5 +34,9 @@ describe("Runner end to end (in-process API + fake hermes)", () => {
     expect(runs.map((r: { status: string }) => r.status)).toEqual(["succeeded", "succeeded", "succeeded"]);
     expect(runs[0]).toMatchObject({ sessionId: "sess-1", costUsd: 0.0042, runnerId: "mac-mini" });
     expect(logs.filter((l) => l.startsWith("done"))).toHaveLength(3);
+
+    await runner.heartbeat();
+    const [r] = (await json(await t.call("GET", "/v1/runners"))).runners;
+    expect(r).toMatchObject({ runnerId: "mac-mini", runtimes: ["hermes"], running: 0, concurrency: 4, online: true });
   });
 });

@@ -2,6 +2,7 @@
 // product: no D1, DO, R2 or KV here. Adapters in src/adapters/* implement them.
 import type { Agent, RuntimeKind } from "./agent.ts";
 import type { Run, RunFilter, RunOutcome, RunSpec } from "./run.ts";
+import type { RunnerState } from "./runner.ts";
 
 export interface AgentRepository {
   list(): Promise<Agent[]>;
@@ -37,6 +38,11 @@ export interface RunRepository {
 export interface AgentRuntime {
   readonly kind: RuntimeKind;
   run(spec: RunSpec, signal: AbortSignal): Promise<RunOutcome>;
+}
+
+export interface RunnerRepository {
+  save(state: RunnerState): Promise<void>;
+  list(): Promise<RunnerState[]>;
 }
 
 export interface Ids {

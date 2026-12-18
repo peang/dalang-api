@@ -42,7 +42,9 @@ Semua di bawah `/v1` pakai `Authorization: Bearer $DALANG_API_TOKEN`. `GET /heal
 | POST | `/v1/runs/:id/cancel` | Batalin run yang masih antre |
 
 Runner pakai token terpisah, `Authorization: Bearer $DALANG_RUNNER_TOKEN` + header `x-runner-id`:
-`POST /v1/runner/claim` (204 kalau gak ada tugas) dan `POST /v1/runner/runs/:id/complete`.
+`POST /v1/runner/heartbeat` (tiap poll), `POST /v1/runner/claim` (204 kalau gak ada tugas), dan
+`POST /v1/runner/runs/:id/complete`. Admin bisa lihat `GET /v1/runners`: runner mana yang online (heartbeat < 1 menit),
+berapa tugas yang lagi jalan, dan kapan terakhir ngabarin.
 Kalau `DALANG_RUNNER_TOKEN` belum diisi, route runner jawab 503.
 
 Aturan antrian: tugas paling lama duluan, agent `paused` dilewatin, dan satu agent gak pernah jalan lebih dari
