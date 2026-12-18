@@ -8,6 +8,8 @@ import { attachHub, type NodeHub } from "../adapters/node/hub-ws.ts";
 import { migrate, openSqlite, sqliteDb } from "../adapters/node/sqlite.ts";
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
 import { SqlBridgeRepository } from "../adapters/sql/bridges.ts";
+import { SqlConversationRepository } from "../adapters/sql/conversations.ts";
+import { SqlRunEventRepository } from "../adapters/sql/run-events.ts";
 import { SqlRunRepository } from "../adapters/sql/runs.ts";
 import { BridgeService } from "../core/bridges.ts";
 import { loadConfig } from "../core/config.ts";
@@ -27,16 +29,31 @@ if (applied.length) console.log(`migrations applied: ${applied.join(", ")}`);
 const config = loadConfig(process.env);
 const sql = sqliteDb(db);
 const bridges = new SqlBridgeRepository(sql);
+const runs = new SqlRunRepository(sql);
+const core = new HubCore({
+  bridges: new BridgeService({ repo: bridges, clock: systemClock }),
+  runs,
+  events: new SqlRunEventRepository(sql),
+  clock: systemClock,
+});
 let hub: NodeHub | undefined;
+const notReady = () => Promise.reject(new Error("hub belum siap"));
 
 const app = createApp({
   config,
   agents: new SqlAgentRepository(sql),
-  runs: new SqlRunRepository(sql),
+  runs,
+  conversations: new SqlConversationRepository(sql),
   bridges,
   clock: systemClock,
   ids: randomIds,
-  notifier: { notify: async () => hub?.notify() },
+  // The ws server needs the HTTP server, which needs the app: forward to the hub once it exists.
+  hub: {
+    notify: async () => hub?.notify(),
+    stop: async (runId, bridgeId) => hub?.stop(runId, bridgeId),
+    ended: async (runId) => hub?.ended(runId),
+    stream: (runId, after) => (hub ? hub.stream(runId, after) : notReady()),
+  },
 });
 
 const server = serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "127.0.0.1" }, (info) => {
@@ -45,7 +62,7 @@ const server = serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "12
 
 hub = attachHub(server, {
   path: BRIDGE_CONNECT_PATH,
-  core: new HubCore({ bridges: new BridgeService({ repo: bridges, clock: systemClock }) }),
+  core,
   publicKey: config.DALANG_BRIDGE_PUBLIC_KEY,
   clock: systemClock,
 });

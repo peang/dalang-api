@@ -1,6 +1,6 @@
 import { RuntimeKind } from "./agent.ts";
 import { DomainError } from "./errors.ts";
-import type { AgentRepository, BridgeNotifier, Clock, Ids, RunRepository } from "./ports.ts";
+import type { AgentRepository, Clock, ConversationRepository, Hub, Ids, RunRepository } from "./ports.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSpec } from "./run.ts";
 import { parse } from "./validate.ts";
@@ -11,17 +11,20 @@ export class RunService {
   private readonly agents: AgentRepository;
   private readonly clock: Clock;
   private readonly ids: Ids;
-  private readonly notifier: BridgeNotifier;
+  private readonly hub: Hub;
+  private readonly conversations: ConversationRepository;
 
-  constructor(deps: { runs: RunRepository; agents: AgentRepository; clock: Clock; ids: Ids; notifier: BridgeNotifier }) {
+  constructor(deps: { runs: RunRepository; agents: AgentRepository; conversations: ConversationRepository; clock: Clock; ids: Ids; hub: Hub }) {
     this.runs = deps.runs;
     this.agents = deps.agents;
+    this.conversations = deps.conversations;
     this.clock = deps.clock;
     this.ids = deps.ids;
-    this.notifier = deps.notifier;
+    this.hub = deps.hub;
   }
 
-  async create(input: unknown): Promise<Run> {
+  /** Queues a task. `conversationId` is set by ConversationService for chat messages, never by the client. */
+  async create(input: unknown, conversationId: string | null = null): Promise<Run> {
     const data = parse(NewRun, input);
     if (!(await this.agents.get(data.agentId))) throw new DomainError("invalid", `Agent "${data.agentId}" gak ada`);
     const run: Run = {
@@ -41,10 +44,12 @@ export class RunService {
       startedAt: null,
       expiresAt: null,
       finishedAt: null,
+      conversationId,
+      stopRequestedAt: null,
     };
     await this.runs.insert(run);
     // Best effort: a bridge that misses the push still finds the run on its next poll.
-    await this.notifier.notify().catch(() => {});
+    await this.hub.notify().catch(() => {});
     return run;
   }
 
@@ -63,7 +68,32 @@ export class RunService {
     if (!(await this.runs.cancelQueued(id, this.clock.now()))) {
       throw new DomainError("conflict", `Run statusnya ${run.status}, cuma yang masih antre yang bisa dibatalin`);
     }
+    await this.hub.ended(id).catch(() => {});
     return this.get(id);
+  }
+
+  /**
+   * Stops a run: a queued one is cancelled here, a running one is handed to its bridge, which interrupts the
+   * runtime and then completes the run (failed, "Dihentikan"). The run stays running until the bridge reports.
+   */
+  async stop(id: string): Promise<Run> {
+    const run = await this.get(id);
+    if (run.status === "queued" && (await this.runs.cancelQueued(id, this.clock.now()))) {
+      await this.hub.ended(id).catch(() => {});
+      return this.get(id);
+    }
+    if (run.bridgeId && (await this.runs.requestStop(id, this.clock.now()))) {
+      await this.hub.stop(id, run.bridgeId);
+      return this.get(id);
+    }
+    throw new DomainError("conflict", `Run statusnya ${run.status}, udah gak jalan`);
+  }
+
+  /** Live events of a run as server-sent events. */
+  async events(id: string, after: unknown): Promise<ReadableStream<Uint8Array>> {
+    await this.get(id);
+    const n = Number(after ?? 0);
+    return this.hub.stream(id, Number.isInteger(n) && n > 0 ? n : 0);
   }
 
   /** Called by a bridge. Returns the next task for its runtime, or null when there is nothing it may start. */
@@ -81,6 +111,8 @@ export class RunService {
       systemPrompt: buildSystemPrompt(agent),
       prompt: run.prompt,
       timeoutMs: run.timeoutMs,
+      conversationId: run.conversationId,
+      sessionKey: run.conversationId ? `dalang-conv-${run.conversationId}` : `dalang-run-${run.id}`,
     };
     return { run, spec };
   }
@@ -91,8 +123,15 @@ export class RunService {
     if (!(await this.runs.finish({ id, bridgeId, outcome, now: this.clock.now() }))) {
       throw new DomainError("conflict", `Run "${id}" bukan lagi jalan di bridge ini`);
     }
+    const run = await this.get(id);
+    if (run.conversationId) {
+      if (outcome.sessionId) await this.conversations.setSession(run.conversationId, outcome.sessionId, this.clock.now());
+      else await this.conversations.touch(run.conversationId, this.clock.now());
+    }
     // A slot just freed up: queued runs of the same agent may start now.
-    await this.notifier.notify().catch(() => {});
-    return this.get(id);
+    await this.hub.notify().catch(() => {});
+    await this.hub.ended(id).catch(() => {});
+    return run;
   }
 }
+

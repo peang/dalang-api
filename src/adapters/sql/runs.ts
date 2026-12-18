@@ -1,7 +1,8 @@
 import type { RuntimeKind } from "../../core/agent.ts";
 import type { RunRepository } from "../../core/ports.ts";
 import type { Run, RunFilter, RunOutcome, Tokens } from "../../core/run.ts";
-import type { SqlDb, SqlValue } from "./db.ts";
+import { DomainError } from "../../core/errors.ts";
+import { isUniqueViolation, type SqlDb, type SqlValue } from "./db.ts";
 
 interface Row {
   id: string;
@@ -20,10 +21,13 @@ interface Row {
   started_at: number | null;
   expires_at: number | null;
   finished_at: number | null;
+  conversation_id: string | null;
+  stop_requested_at: number | null;
 }
 
 const COLUMNS =
-  "id, agent_id, prompt, status, timeout_ms, bridge_id, model, output, error, session_id, tokens, cost_usd, created_at, started_at, expires_at, finished_at";
+  "id, agent_id, prompt, status, timeout_ms, bridge_id, model, output, error, session_id, tokens, cost_usd, created_at, started_at, expires_at, finished_at, " +
+  "conversation_id, stop_requested_at";
 
 const num = (v: number | null) => (v === null ? null : Number(v));
 
@@ -44,6 +48,8 @@ const toRun = (r: Row): Run => ({
   startedAt: num(r.started_at),
   expiresAt: num(r.expires_at),
   finishedAt: num(r.finished_at),
+  conversationId: r.conversation_id,
+  stopRequestedAt: num(r.stop_requested_at),
 });
 
 export class SqlRunRepository implements RunRepository {
@@ -53,10 +59,19 @@ export class SqlRunRepository implements RunRepository {
   }
 
   async insert(run: Run): Promise<void> {
-    await this.db.run(`INSERT INTO runs (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+    try {
+      await this.insertRow(run);
+    } catch (err) {
+      if (isUniqueViolation(err) && run.conversationId) throw new DomainError("conflict", "Pesan sebelumnya masih diproses");
+      throw err;
+    }
+  }
+
+  private async insertRow(run: Run): Promise<void> {
+    await this.db.run(`INSERT INTO runs (${COLUMNS}) VALUES (${COLUMNS.split(",").map(() => "?").join(", ")})`, [
       run.id, run.agentId, run.prompt, run.status, run.timeoutMs, run.bridgeId, run.model, run.output, run.error,
       run.sessionId, run.tokens ? JSON.stringify(run.tokens) : null, run.costUsd, run.createdAt, run.startedAt,
-      run.expiresAt, run.finishedAt,
+      run.expiresAt, run.finishedAt, run.conversationId, run.stopRequestedAt,
     ]);
   }
 
@@ -70,6 +85,7 @@ export class SqlRunRepository implements RunRepository {
     const params: SqlValue[] = [];
     if (filter.status) (where.push("status = ?"), params.push(filter.status));
     if (filter.agentId) (where.push("agent_id = ?"), params.push(filter.agentId));
+    if (filter.conversationId) (where.push("conversation_id = ?"), params.push(filter.conversationId));
     const sql = `SELECT ${COLUMNS} FROM runs ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, id DESC LIMIT ?`;
     return (await this.db.all<Row>(sql, [...params, filter.limit])).map(toRun);
   }
@@ -107,6 +123,22 @@ export class SqlRunRepository implements RunRepository {
       ],
     );
     return changes > 0;
+  }
+
+  async requestStop(id: string, now: number): Promise<boolean> {
+    const { changes } = await this.db.run(
+      `UPDATE runs SET stop_requested_at = COALESCE(stop_requested_at, ?) WHERE id = ? AND status = 'running'`,
+      [now, id],
+    );
+    return changes > 0;
+  }
+
+  async conversationBusy(conversationId: string): Promise<boolean> {
+    const rows = await this.db.all(
+      `SELECT 1 AS x FROM runs WHERE conversation_id = ? AND status IN ('queued', 'running') LIMIT 1`,
+      [conversationId],
+    );
+    return rows.length > 0;
   }
 
   async cancelQueued(id: string, now: number): Promise<boolean> {

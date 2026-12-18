@@ -7,7 +7,16 @@ export function runRoutes(runs: RunService) {
     .get("/", async (c) => c.json({ runs: await runs.list(c.req.query()) }))
     .get("/:id", async (c) => c.json({ run: await runs.get(c.req.param("id")) }))
     .post("/", async (c) => c.json({ run: await runs.create(await c.req.json()) }, 201))
-    .post("/:id/cancel", async (c) => c.json({ run: await runs.cancel(c.req.param("id")) }));
+    .post("/:id/cancel", async (c) => c.json({ run: await runs.cancel(c.req.param("id")) }))
+    .post("/:id/stop", async (c) => c.json({ run: await runs.stop(c.req.param("id")) }))
+    .get("/:id/events", async (c) => {
+      // ?after=<seq>, or Last-Event-ID when the browser's EventSource reconnects by itself.
+      const after = c.req.query("after") ?? c.req.header("last-event-id") ?? "0";
+      const body = await runs.events(c.req.param("id"), after);
+      return new Response(body, {
+        headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" },
+      });
+    });
 }
 
 /** What a bridge on the runtime's machine calls. Outbound from that machine only: Dalang never calls it. */
