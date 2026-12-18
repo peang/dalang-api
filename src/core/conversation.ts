@@ -22,7 +22,6 @@ export interface Conversation {
   agentId: string;
   title: string;
   sessionId: string | null;
-  promptHash: string | null;
   createdAt: number;
   updatedAt: number;
 }

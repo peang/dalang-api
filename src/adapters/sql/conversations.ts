@@ -7,19 +7,17 @@ interface Row {
   agent_id: string;
   title: string;
   session_id: string | null;
-  prompt_hash: string | null;
   created_at: number;
   updated_at: number;
 }
 
-const COLUMNS = "id, agent_id, title, session_id, prompt_hash, created_at, updated_at";
+const COLUMNS = "id, agent_id, title, session_id, created_at, updated_at";
 
 const toConversation = (r: Row): Conversation => ({
   id: r.id,
   agentId: r.agent_id,
   title: r.title,
   sessionId: r.session_id,
-  promptHash: r.prompt_hash,
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
 });
@@ -31,8 +29,8 @@ export class SqlConversationRepository implements ConversationRepository {
   }
 
   async insert(c: Conversation): Promise<void> {
-    await this.db.run(`INSERT INTO conversations (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?)`, [
-      c.id, c.agentId, c.title, c.sessionId, c.promptHash, c.createdAt, c.updatedAt,
+    await this.db.run(`INSERT INTO conversations (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`, [
+      c.id, c.agentId, c.title, c.sessionId, c.createdAt, c.updatedAt,
     ]);
   }
 
@@ -52,10 +50,8 @@ export class SqlConversationRepository implements ConversationRepository {
     return rows.map(toConversation);
   }
 
-  async setSession(id: string, session: { sessionId: string | null; promptHash: string | null }, now: number): Promise<void> {
-    await this.db.run(`UPDATE conversations SET session_id = ?, prompt_hash = ?, updated_at = ? WHERE id = ?`, [
-      session.sessionId, session.promptHash, now, id,
-    ]);
+  async setSession(id: string, sessionId: string, now: number): Promise<void> {
+    await this.db.run(`UPDATE conversations SET session_id = ?, updated_at = ? WHERE id = ?`, [sessionId, now, id]);
   }
 
   async touch(id: string, now: number): Promise<void> {

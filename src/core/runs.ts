@@ -45,8 +45,6 @@ export class RunService {
       expiresAt: null,
       finishedAt: null,
       conversationId,
-      promptHash: null,
-      resumeSessionId: null,
       stopRequestedAt: null,
     };
     await this.runs.insert(run);
@@ -106,27 +104,17 @@ export class RunService {
     if (!run) return null;
     const agent = await this.agents.get(run.agentId);
     if (!agent) throw new DomainError("not_found", `Agent "${run.agentId}" gak ada`);
-    const systemPrompt = buildSystemPrompt(agent);
-    const promptHash = await sha256(systemPrompt);
-    // A chat resumes its runtime session only while the role/SOP is the one that session started with:
-    // runtimes freeze the system prompt per session, so a changed SOP needs a fresh session.
-    let resumeSessionId: string | null = null;
-    if (run.conversationId) {
-      const conv = await this.conversations.get(run.conversationId);
-      if (conv?.sessionId && conv.promptHash === promptHash) resumeSessionId = conv.sessionId;
-    }
-    await this.runs.annotate(run.id, { promptHash, resumeSessionId });
     const spec: RunSpec = {
       runId: run.id,
       runtime: agent.runtime,
       agent: { id: agent.id, name: agent.name, role: agent.role, profile: agent.profile, provider: agent.provider, model: agent.model },
-      systemPrompt,
+      systemPrompt: buildSystemPrompt(agent),
       prompt: run.prompt,
       timeoutMs: run.timeoutMs,
       conversationId: run.conversationId,
-      resumeSessionId,
+      sessionKey: run.conversationId ? `dalang-conv-${run.conversationId}` : `dalang-run-${run.id}`,
     };
-    return { run: { ...run, promptHash, resumeSessionId }, spec };
+    return { run, spec };
   }
 
   /** Called by the bridge that claimed the run. */
@@ -137,8 +125,7 @@ export class RunService {
     }
     const run = await this.get(id);
     if (run.conversationId) {
-      // Next message resumes this session. A run that got no session keeps the previous one.
-      if (outcome.sessionId) await this.conversations.setSession(run.conversationId, { sessionId: outcome.sessionId, promptHash: run.promptHash }, this.clock.now());
+      if (outcome.sessionId) await this.conversations.setSession(run.conversationId, outcome.sessionId, this.clock.now());
       else await this.conversations.touch(run.conversationId, this.clock.now());
     }
     // A slot just freed up: queued runs of the same agent may start now.
@@ -148,7 +135,3 @@ export class RunService {
   }
 }
 
-async function sha256(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}

@@ -22,14 +22,12 @@ interface Row {
   expires_at: number | null;
   finished_at: number | null;
   conversation_id: string | null;
-  prompt_hash: string | null;
-  resume_session_id: string | null;
   stop_requested_at: number | null;
 }
 
 const COLUMNS =
   "id, agent_id, prompt, status, timeout_ms, bridge_id, model, output, error, session_id, tokens, cost_usd, created_at, started_at, expires_at, finished_at, " +
-  "conversation_id, prompt_hash, resume_session_id, stop_requested_at";
+  "conversation_id, stop_requested_at";
 
 const num = (v: number | null) => (v === null ? null : Number(v));
 
@@ -51,8 +49,6 @@ const toRun = (r: Row): Run => ({
   expiresAt: num(r.expires_at),
   finishedAt: num(r.finished_at),
   conversationId: r.conversation_id,
-  promptHash: r.prompt_hash,
-  resumeSessionId: r.resume_session_id,
   stopRequestedAt: num(r.stop_requested_at),
 });
 
@@ -75,7 +71,7 @@ export class SqlRunRepository implements RunRepository {
     await this.db.run(`INSERT INTO runs (${COLUMNS}) VALUES (${COLUMNS.split(",").map(() => "?").join(", ")})`, [
       run.id, run.agentId, run.prompt, run.status, run.timeoutMs, run.bridgeId, run.model, run.output, run.error,
       run.sessionId, run.tokens ? JSON.stringify(run.tokens) : null, run.costUsd, run.createdAt, run.startedAt,
-      run.expiresAt, run.finishedAt, run.conversationId, run.promptHash, run.resumeSessionId, run.stopRequestedAt,
+      run.expiresAt, run.finishedAt, run.conversationId, run.stopRequestedAt,
     ]);
   }
 
@@ -127,10 +123,6 @@ export class SqlRunRepository implements RunRepository {
       ],
     );
     return changes > 0;
-  }
-
-  async annotate(id: string, info: { promptHash: string; resumeSessionId: string | null }): Promise<void> {
-    await this.db.run(`UPDATE runs SET prompt_hash = ?, resume_session_id = ? WHERE id = ?`, [info.promptHash, info.resumeSessionId, id]);
   }
 
   async requestStop(id: string, now: number): Promise<boolean> {

@@ -42,8 +42,6 @@ export interface Run {
   finishedAt: number | null;
   /** Set when the run is one message of a chat. */
   conversationId: string | null;
-  promptHash: string | null;
-  resumeSessionId: string | null;
   stopRequestedAt: number | null;
 }
 
@@ -56,8 +54,12 @@ export interface RunSpec {
   prompt: string;
   timeoutMs: number;
   conversationId: string | null;
-  /** Continue this runtime session instead of starting a new one. Null when the system prompt changed since. */
-  resumeSessionId: string | null;
+  /**
+   * The runtime session this run belongs to. Same for every message of a conversation, so the runtime keeps the
+   * context; a task gets its own. The system prompt (role/SOP) is sent with every run, so a changed SOP applies
+   * to the next message of the same session.
+   */
+  sessionKey: string;
 }
 
 /** What the bridge reports back. */

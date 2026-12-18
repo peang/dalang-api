@@ -64,8 +64,8 @@ Kirim pesan, ambil `run.id`, lalu buka `GET /v1/runs/:id/events` (EventSource di
 `?after=<seq terakhir>` (atau biarin EventSource kirim `Last-Event-ID`). Run yang udah selesai langsung dapat
 event tersimpan + `end`.
 
-Pesan berikutnya di obrolan yang sama lanjut ke sesi Hermes yang sama. Kalau role/SOP agent diubah, pesan
-berikutnya mulai sesi baru, karena Hermes ngunci system prompt per sesi.
+Pesan berikutnya di obrolan yang sama lanjut ke sesi Hermes yang sama. Role/SOP dikirim tiap pesan, jadi kalau
+diubah, langsung kepake di pesan berikutnya tanpa mutus konteks.
 
 Error selalu `{ "error": { "code", "message", "details?" } }`.
 

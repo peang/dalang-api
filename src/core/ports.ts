@@ -31,8 +31,6 @@ export interface RunRepository {
   finish(args: { id: string; bridgeId: string; outcome: RunOutcome; now: number }): Promise<boolean>;
   /** queued -> cancelled. Returns false when the run is not queued. */
   cancelQueued(id: string, now: number): Promise<boolean>;
-  /** Records what the claim sent: system prompt hash and the session to resume. */
-  annotate(id: string, info: { promptHash: string; resumeSessionId: string | null }): Promise<void>;
   /** Marks a running run as asked to stop. Returns false when it is not running. */
   requestStop(id: string, now: number): Promise<boolean>;
   /** True while the conversation has a queued or running message. */
@@ -43,8 +41,8 @@ export interface ConversationRepository {
   insert(c: Conversation): Promise<void>;
   get(id: string): Promise<Conversation | null>;
   list(filter: ConversationFilter): Promise<Conversation[]>;
-  /** Remembers the runtime session to resume next time, and bumps updated_at. */
-  setSession(id: string, session: { sessionId: string | null; promptHash: string | null }, now: number): Promise<void>;
+  /** Records the runtime's own session id, and bumps updated_at. */
+  setSession(id: string, sessionId: string, now: number): Promise<void>;
   touch(id: string, now: number): Promise<void>;
 }
 

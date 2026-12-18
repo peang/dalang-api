@@ -11,7 +11,7 @@ import { sampleAgent } from "./agent-repository.ts";
 const queued = (id: string, agentId: string, createdAt: number, conversationId: string | null = null): Run => ({
   id, agentId, prompt: "p", status: "queued", timeoutMs: 1_000, bridgeId: null, model: null, output: null, error: null,
   sessionId: null, tokens: null, costUsd: null, createdAt, startedAt: null, expiresAt: null, finishedAt: null,
-  conversationId, promptHash: null, resumeSessionId: null, stopRequestedAt: null,
+  conversationId, stopRequestedAt: null,
 });
 
 export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>) {
@@ -70,19 +70,18 @@ export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>
 
     it("allows one active message per conversation and finds it by conversation", async () => {
       const { runs, conversations } = await setup();
-      await conversations.insert({ id: "c", agentId: "a", title: "t", sessionId: null, promptHash: null, createdAt: 1, updatedAt: 1 });
+      await conversations.insert({ id: "c", agentId: "a", title: "t", sessionId: null, createdAt: 1, updatedAt: 1 });
       await runs.insert(queued("1", "a", 1, "c"));
       expect(await runs.conversationBusy("c")).toBe(true);
       await expect(runs.insert(queued("2", "a", 2, "c"))).rejects.toMatchObject({ code: "conflict" });
       await claim(runs);
-      await runs.annotate("1", { promptHash: "h", resumeSessionId: "s0" });
       await runs.finish({ id: "1", bridgeId: "r1", outcome: { ok: true, output: "", error: null, sessionId: "s1", tokens: {}, costUsd: null }, now: 20 });
       expect(await runs.conversationBusy("c")).toBe(false);
       await runs.insert(queued("2", "a", 2, "c"));
       expect((await runs.list({ conversationId: "c", limit: 10 })).map((r) => r.id)).toEqual(["2", "1"]);
-      expect(await runs.get("1")).toMatchObject({ conversationId: "c", promptHash: "h", resumeSessionId: "s0" });
-      await conversations.setSession("c", { sessionId: "s1", promptHash: "h" }, 30);
-      expect(await conversations.get("c")).toMatchObject({ sessionId: "s1", promptHash: "h", updatedAt: 30 });
+      expect(await runs.get("1")).toMatchObject({ conversationId: "c" });
+      await conversations.setSession("c", "s1", 30);
+      expect(await conversations.get("c")).toMatchObject({ sessionId: "s1", updatedAt: 30 });
       expect((await conversations.list({ agentId: "a", limit: 5 })).map((c) => c.id)).toEqual(["c"]);
     });
 

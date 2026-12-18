@@ -44,11 +44,12 @@ diabaikan, jadi frame baru (misalnya chat) bisa ditambah tanpa mutusin bridge la
 | POST | `/v1/bridge/runs/:id/complete` | `{"ok","output","error","sessionId","tokens":{},"costUsd"}` | `200 {run}`, `409` kalau bukan run bridge ini |
 | POST | `/v1/bridge/heartbeat` | `{"runtimes","running","concurrency","version","startedAt"}` | `204` (cadangan kalau socket putus) |
 
-`spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, resumeSessionId}`.
+`spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, sessionKey}`.
 
-- `resumeSessionId` keisi kalau run ini pesan chat dan sesi sebelumnya dimulai dengan system prompt yang sama.
-  Bridge harus lanjutin sesi itu. Kalau `null`, mulai sesi baru (SOP berubah, atau pesan pertama).
-- `sessionId` di `complete` dipakai buat pesan berikutnya di obrolan yang sama.
+- `sessionKey` sama buat semua pesan di satu obrolan (`dalang-conv-<id>`), dan unik buat tugas biasa
+  (`dalang-run-<id>`). Bridge pakai ini sebagai id sesi runtime, jadi konteks obrolan nyambung.
+- `systemPrompt` (role + SOP) dikirim di tiap run, jadi SOP yang diubah langsung kepake di pesan berikutnya.
+- `sessionId` di `complete` = id sesi versi runtime, disimpan buat info aja.
 Bridge jalanin `spec` di runtime-nya lalu lapor lewat `complete`. Kalau bridge diam lewat `timeoutMs + 5 menit`,
 Dalang nandain run itu gagal dan slot-nya dipakai lagi.
 

@@ -32,7 +32,6 @@ export class ConversationService {
       agentId: data.agentId,
       title: data.title ?? "Obrolan baru",
       sessionId: null,
-      promptHash: null,
       createdAt: now,
       updatedAt: now,
     };

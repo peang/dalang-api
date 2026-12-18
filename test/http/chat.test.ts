@@ -52,26 +52,24 @@ describe("chat", () => {
     expect((await json(res)).error.message).toBe("Pesan sebelumnya masih diproses");
   });
 
-  it("resumes the session while the SOP is unchanged, and starts fresh after it changes", async () => {
+  it("keeps one session key per conversation and sends the current SOP with every message", async () => {
     const t = await setup();
     await t.send("satu");
     const first = await t.claim();
-    expect(first.spec).toMatchObject({ conversationId: t.conversation.id, resumeSessionId: null });
+    expect(first.spec).toMatchObject({ conversationId: t.conversation.id, sessionKey: `dalang-conv-${t.conversation.id}` });
     await t.complete(first.run.id, "s1");
 
+    await t.call("PATCH", "/v1/agents/pepen", { sop: "SOP B" });
     await t.send("dua");
     const second = await t.claim();
-    expect(second.spec.resumeSessionId).toBe("s1");
-    await t.complete(second.run.id, "s1");
+    expect(second.spec.sessionKey).toBe(first.spec.sessionKey);
+    expect(second.spec.systemPrompt).toContain("SOP B");
 
-    await t.call("PATCH", "/v1/agents/pepen", { sop: "SOP B" });
-    await t.send("tiga");
-    const third = await t.claim();
-    expect(third.spec.resumeSessionId).toBeNull();
-    expect(third.spec.systemPrompt).toContain("SOP B");
-    await t.complete(third.run.id, "s2");
-    await t.send("empat");
-    expect((await t.claim()).spec.resumeSessionId).toBe("s2");
+    // A plain task gets its own session.
+    const task = (await json(await t.call("POST", "/v1/runs", { agentId: "pepen", prompt: "x" }))).run;
+    await t.complete(second.run.id, "s1");
+    const claimed = await t.claim();
+    expect(claimed.spec).toMatchObject({ runId: task.id, conversationId: null, sessionKey: `dalang-run-${task.id}` });
   });
 
   it("streams a run live: stored events, live events, then end", async () => {
