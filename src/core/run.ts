@@ -1,0 +1,71 @@
+import { z } from "zod";
+import type { Agent, RuntimeKind } from "./agent.ts";
+import { AgentId } from "./agent.ts";
+
+export const RunStatus = z.enum(["queued", "running", "succeeded", "failed", "cancelled"]);
+export type RunStatus = z.infer<typeof RunStatus>;
+
+/** Body of POST /v1/runs. */
+export const NewRun = z.object({
+  agentId: AgentId,
+  prompt: z.string().trim().min(1).max(100_000),
+  timeoutMinutes: z.number().int().min(1).max(240).default(30),
+});
+export type NewRun = z.output<typeof NewRun>;
+
+export const RunFilter = z.object({
+  status: RunStatus.optional(),
+  agentId: AgentId.optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type RunFilter = z.output<typeof RunFilter>;
+
+export type Tokens = Record<string, number>;
+
+export interface Run {
+  id: string;
+  agentId: string;
+  prompt: string;
+  status: RunStatus;
+  timeoutMs: number;
+  runnerId: string | null;
+  model: string | null;
+  output: string | null;
+  error: string | null;
+  sessionId: string | null;
+  tokens: Tokens | null;
+  costUsd: number | null;
+  createdAt: number;
+  startedAt: number | null;
+  expiresAt: number | null;
+  finishedAt: number | null;
+}
+
+/** Everything a runtime needs to run one task. Built by Dalang at claim time, so role/SOP/model changes apply to the next run without touching the runtime. */
+export interface RunSpec {
+  runId: string;
+  runtime: RuntimeKind;
+  agent: Pick<Agent, "id" | "name" | "role" | "profile" | "provider" | "model">;
+  systemPrompt: string;
+  prompt: string;
+  timeoutMs: number;
+}
+
+/** What the runner reports back. */
+export const RunOutcome = z.object({
+  ok: z.boolean(),
+  output: z.string().max(1_000_000).default(""),
+  error: z.string().max(20_000).nullable().default(null),
+  sessionId: z.string().max(200).nullable().default(null),
+  tokens: z.record(z.string(), z.number().int().nonnegative()).default({}),
+  costUsd: z.number().nonnegative().nullable().default(null),
+});
+export type RunOutcome = z.output<typeof RunOutcome>;
+
+export const ClaimRequest = z.object({
+  runtime: z.string().min(1).max(40),
+  runnerId: z.string().trim().min(1).max(80),
+});
+
+/** Grace on top of the run's own timeout before Dalang gives up on a silent runner. */
+export const RUN_GRACE_MS = 5 * 60_000;

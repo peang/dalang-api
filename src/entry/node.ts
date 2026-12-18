@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { migrate, openSqlite, sqliteDb } from "../adapters/node/sqlite.ts";
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
+import { SqlRunRepository } from "../adapters/sql/runs.ts";
 import { loadConfig } from "../core/config.ts";
-import { systemClock } from "../core/ports.ts";
+import { randomIds, systemClock } from "../core/ports.ts";
 import { createApp } from "../http/app.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -18,7 +19,8 @@ const db = openSqlite(dbPath);
 const applied = migrate(db, join(root, "migrations"));
 if (applied.length) console.log(`migrations applied: ${applied.join(", ")}`);
 
-const app = createApp({ config: loadConfig(process.env), agents: new SqlAgentRepository(sqliteDb(db)), clock: systemClock });
+const sql = sqliteDb(db);
+const app = createApp({ config: loadConfig(process.env), agents: new SqlAgentRepository(sql), runs: new SqlRunRepository(sql), clock: systemClock, ids: randomIds });
 
 serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "127.0.0.1" }, (info) => {
   console.log(`dalang-api listening on http://${info.address}:${info.port}`);

@@ -3,7 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "engines": { "node": ">=22.19" },
+  "engines": {
+    "node": ">=22.19"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "dev:node": "node --experimental-strip-types src/entry/node.ts",
@@ -13,7 +15,8 @@
     "test": "vitest run",
     "check:imports": "node scripts/check-imports.mjs",
     "smoke:node": "node scripts/smoke-node.mjs",
-    "ci": "npm run typecheck && npm run check:imports && npm test && npm run smoke:node"
+    "ci": "npm run typecheck && npm run check:imports && npm test && npm run smoke:node",
+    "runner": "node src/entry/runner.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

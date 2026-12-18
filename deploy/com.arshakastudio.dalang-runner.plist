@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Dalang runner on the Mac mini. Copy to ~/Library/LaunchAgents/, fill the CHANGE_ME values, then:
+    launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.arshakastudio.dalang-runner.plist
+  Keep the checkout on the internal disk (e.g. ~/.hermes/dalang-api): launchd services must not run from /Volumes/Hermes.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.arshakastudio.dalang-runner</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>CHANGE_ME/path/to/node</string>
+    <string>src/entry/runner.ts</string>
+  </array>
+  <key>WorkingDirectory</key><string>CHANGE_ME/.hermes/dalang-api</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>DALANG_URL</key><string>https://dalang-api.peang-cookie.workers.dev</string>
+    <key>DALANG_RUNNER_TOKEN</key><string>CHANGE_ME</string>
+    <key>HERMES_BIN</key><string>CHANGE_ME/path/to/hermes</string>
+    <key>RUNNER_ID</key><string>mac-mini</string>
+    <key>RUNNER_CONCURRENCY</key><string>4</string>
+    <key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/dalang-runner.log</string>
+  <key>StandardErrorPath</key><string>/tmp/dalang-runner.log</string>
+</dict>
+</plist>

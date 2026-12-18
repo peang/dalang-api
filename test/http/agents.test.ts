@@ -1,20 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { MemoryAgentRepository } from "../../src/adapters/memory/agents.ts";
-import { createApp } from "../../src/http/app.ts";
+import { json, testApp } from "../helpers.ts";
 
-const TOKEN = "t".repeat(40);
+const makeApp = () => {
+  const t = testApp();
+  return Object.assign(t.app, { t });
+};
 let now = 1_000;
-const makeApp = () =>
-  createApp({ config: { DALANG_API_TOKEN: TOKEN }, agents: new MemoryAgentRepository(), clock: { now: () => now } });
-
-const call = (app: ReturnType<typeof makeApp>, method: string, path: string, body?: unknown, token = TOKEN) =>
-  app.request(path, {
-    method,
-    headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-    body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
-  });
-
-const json = (r: Response): Promise<any> => r.json();
+const call = (app: ReturnType<typeof makeApp>, method: string, path: string, body?: unknown, token?: string) => {
+  app.t.clock.t = now;
+  return token ? app.request(path, { method, headers: { authorization: `Bearer ${token}` } }) : app.t.call(method, path, body);
+};
 
 const pepen = { id: "pepen", name: "Pepen", role: "pm", profile: "pm", provider: "anthropic", model: "claude-opus-5-5" };
 
