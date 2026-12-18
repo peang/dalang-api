@@ -1,3 +1,8 @@
 # Copy to .dev.vars for `npm run dev` (wrangler). Node reads the same names from the environment.
 DALANG_API_TOKEN=ganti-dengan-token-acak-minimal-32-karakter
 # DALANG_BRIDGE_PUBLIC_KEY ada di wrangler.jsonc vars (bukan rahasia)
+# Login Google (opsional lokal). DALANG_PUBLIC_URL + DALANG_WEB_ORIGIN ada di wrangler.jsonc vars.
+# GOOGLE_CLIENT_ID=...apps.googleusercontent.com
+# GOOGLE_CLIENT_SECRET=...
+# DALANG_SESSION_SECRET=acak-minimal-32-karakter
+# DALANG_ALLOWED_EMAILS=email-kamu@contoh.com

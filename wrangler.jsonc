@@ -4,6 +4,9 @@
   "name": "dalang-api",
   "main": "src/entry/cloudflare.ts",
   "compatibility_date": "2026-12-01",
+  // Custom domain (zone arshaka.id is on this account): created on deploy. workers.dev stays on, the bridge uses it.
+  "routes": [{ "pattern": "dalang-api.arshaka.id", "custom_domain": true }],
+  "workers_dev": true,
   "d1_databases": [
     {
       "binding": "DB",
@@ -19,8 +22,12 @@
   "vars": {
     // Ed25519 public key of dalang-bridge (not a secret). Private half: DALANG_BRIDGE_PRIVATE_KEY on the Mac mini.
     // Make a pair with `npm run bridge:keygen`. Empty = bridge disabled.
-    "DALANG_BRIDGE_PUBLIC_KEY": "FESahqGQGYXCsQYcPBYc3BnRqKj3eKnhthm3nwjIaZA="
+    "DALANG_BRIDGE_PUBLIC_KEY": "FESahqGQGYXCsQYcPBYc3BnRqKj3eKnhthm3nwjIaZA=",
+    // Google login (not secrets). The rest are secrets, see README "Login Google".
+    "DALANG_PUBLIC_URL": "https://dalang-api.arshaka.id",
+    "DALANG_WEB_ORIGIN": "https://dalang.arshaka.id"
   },
-  // DALANG_API_TOKEN is a secret: `wrangler secret put DALANG_API_TOKEN` (local: .dev.vars)
+  // Secrets (`wrangler secret put` or dashboard; local: .dev.vars): DALANG_API_TOKEN, GOOGLE_CLIENT_ID,
+  // GOOGLE_CLIENT_SECRET, DALANG_SESSION_SECRET, DALANG_ALLOWED_EMAILS.
   "observability": { "enabled": true }
 }
