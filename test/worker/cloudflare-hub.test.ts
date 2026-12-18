@@ -116,7 +116,7 @@ describe("Cloudflare entry (local workerd)", () => {
     const text = await body;
     expect(text).toContain('event: text\ndata: {"seq":1,"text":"Ha"}');
     expect(text).toContain('event: text\ndata: {"seq":2,"text":"lo"}');
-    expect(text).toContain('event: end\ndata: {"status":"failed","output":"Halo","error":"Dihentikan","sessionId":"s1"}');
+    expect(text).toContain('event: end\ndata: {"status":"cancelled","output":"Halo","error":"Dihentikan","sessionId":"s1"}');
 
     const conv = (await (await api("GET", `/v1/conversations/${conversation.id}`)).json()) as { conversation: { sessionId: string } };
     expect(conv.conversation.sessionId).toBe("s1");
