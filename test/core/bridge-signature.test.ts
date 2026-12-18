@@ -20,3 +20,16 @@ describe("bridge signature", () => {
     await expect(importBridgeKey(btoa("short"))).rejects.toThrow(/32 byte/);
   });
 });
+
+// Golden vector shared with peang/dalang-bridge (Go, internal/auth/auth_test.go). Both sides must produce and accept
+// exactly this header for this seed and time; if either changes, the bridge can no longer log in.
+describe("bridge signature: cross-language vector", () => {
+  const SEED = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA=";
+  const PUBLIC = "ebVWLo/mVPlAeLES6KmLp5AfhTrmlb7X4OORC60ElmQ=";
+  const HEADER = "Bridge 1766000000.Y9WjKHRIGh5oI4eLyaVW6Zm2hK+NkxKJpgQzLZzjm4DqrO5Y7EInXoV7DKkHfzUIvflG6bdPLLlJuptjMpRPAg==";
+
+  it("signs and verifies the shared vector", async () => {
+    expect(await signBridge(await importBridgeKey(SEED), 1_766_000_000)).toBe(HEADER);
+    expect(await verifyBridge(PUBLIC, HEADER, 1_766_000_000)).toBe(true);
+  });
+});
