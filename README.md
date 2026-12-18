@@ -29,7 +29,8 @@ workerd lokal beneran: Worker + D1 + Durable Object + socket bertanda tangan (`t
 
 ## API
 
-Semua di bawah `/v1` pakai `Authorization: Bearer $DALANG_API_TOKEN`. `GET /health` publik.
+Semua di bawah `/v1` butuh salah satu dari dua ini: `Authorization: Bearer $DALANG_API_TOKEN` (buat script/mesin),
+atau cookie login Google (buat dalang-web). `GET /health` publik.
 
 | Method | Path | |
 |---|---|---|
@@ -66,6 +67,25 @@ event tersimpan + `end`.
 
 Pesan berikutnya di obrolan yang sama lanjut ke sesi Hermes yang sama. Role/SOP dikirim tiap pesan, jadi kalau
 diubah, langsung kepake di pesan berikutnya tanpa mutus konteks.
+
+### Login Google (dalang-web)
+
+| Method | Path | |
+|---|---|---|
+| GET | `/v1/auth/google/start?back=<url dalang-web>` | Lempar browser ke Google |
+| GET | `/v1/auth/google/callback` | Google balik ke sini; set cookie `dalang_session` (7 hari), lalu balik ke `back` |
+| GET | `/v1/auth/me` | `{ user: { email } }` atau 401 |
+| POST | `/v1/auth/logout` | Hapus cookie |
+
+- Cuma email di `DALANG_ALLOWED_EMAILS` yang bisa masuk. Hapus email dari situ = orangnya langsung ketendang di
+  request berikutnya. Gagal login dibalikin ke `<web>/login?error=<alasan>`.
+- dalang-web panggil API pakai `credentials: "include"` (EventSource: `withCredentials: true`). Cuma origin
+  `DALANG_WEB_ORIGIN` yang dapat CORS, dan request yang ngubah data pakai cookie wajib dari origin itu.
+- Setup sekali: di Google Cloud Console, OAuth client yang sama dengan hrms, tambah *Authorized redirect URI*
+  `https://dalang-api.arshaka.id/v1/auth/google/callback`. Lalu isi secret di Worker dalang-api:
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DALANG_SESSION_SECRET` (acak, ≥ 32 karakter, misalnya
+  `openssl rand -base64 48`), `DALANG_ALLOWED_EMAILS`. Selama ada yang kurang, `/v1/auth/*` jawab 503 dan nyebut
+  yang kurang; API lain tetap jalan.
 
 Error selalu `{ "error": { "code", "message", "details?" } }`.
 

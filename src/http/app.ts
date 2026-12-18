@@ -1,4 +1,8 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { LoginService } from "../core/auth/login.ts";
+import type { Fetch } from "../core/auth/google.ts";
+import { loginConfig, missingLogin } from "../core/config.ts";
 import { AgentService } from "../core/agents.ts";
 import type { Config } from "../core/config.ts";
 import type {
@@ -14,7 +18,8 @@ import { ConversationService } from "../core/conversations.ts";
 import { BridgeService } from "../core/bridges.ts";
 import { RunService } from "../core/runs.ts";
 import { onError } from "./errors.ts";
-import { requireToken } from "./middleware/auth.ts";
+import { requireAdmin } from "./middleware/auth.ts";
+import { authRoutes } from "./routes/auth.ts";
 import { requireBridge } from "./middleware/bridge-auth.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { conversationRoutes } from "./routes/conversations.ts";
@@ -32,6 +37,8 @@ export interface AppDeps {
   clock: Clock;
   ids: Ids;
   hub: Hub;
+  /** Outbound HTTP (Google login). Defaults to the platform fetch. */
+  fetch?: Fetch;
 }
 
 /** The one Hono app. Every entry (Cloudflare, Node) builds it the same way, only with different adapters. */
@@ -55,15 +62,31 @@ export function createApp(deps: AppDeps) {
   });
   const bridges = new BridgeService({ repo: deps.bridges, clock: deps.clock });
 
+  const loginCfg = loginConfig(deps.config);
+  const login = loginCfg ? new LoginService({ cfg: loginCfg, clock: deps.clock, fetch: deps.fetch ?? ((i, init) => fetch(i, init)) }) : null;
+
   const app = new Hono();
   app.onError(onError);
+  if (loginCfg) {
+    // dalang-web calls with its cookie; no other site may.
+    app.use(
+      "/v1/*",
+      cors({
+        origin: loginCfg.webOrigin,
+        credentials: true,
+        allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allowHeaders: ["content-type", "last-event-id"],
+        maxAge: 600,
+      }),
+    );
+  }
   app.notFound((c) => c.json({ error: { code: "not_found", message: "Route gak ada" } }, 404));
 
   app.get("/health", (c) => c.json({ ok: true, service: "dalang-api" }));
 
   const v1 = new Hono();
   const admin = new Hono();
-  admin.use("*", requireToken(deps.config.DALANG_API_TOKEN));
+  admin.use("*", requireAdmin(deps.config.DALANG_API_TOKEN, login));
   admin.route("/agents", agentRoutes(agents));
   admin.route("/runs", runRoutes(runs));
   admin.route("/conversations", conversationRoutes(conversations));
@@ -78,6 +101,11 @@ export function createApp(deps: AppDeps) {
     bridge.all("*", (c) => c.json({ error: { code: "disabled", message: "DALANG_BRIDGE_PUBLIC_KEY belum diisi" } }, 503));
   }
 
+  if (login) v1.route("/auth", authRoutes(login));
+  else {
+    const missing = missingLogin(deps.config);
+    v1.all("/auth/*", (c) => c.json({ error: { code: "disabled", message: `Login Google belum disetel, yang kurang: ${missing.join(", ")}` } }, 503));
+  }
   v1.route("/bridge", bridge);
   v1.route("/", admin);
   app.route("/v1", v1);

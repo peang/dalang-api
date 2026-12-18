@@ -35,7 +35,7 @@ export function fakeSocket() {
 }
 
 /** The real app on an in-memory node:sqlite, with a settable clock and sequential ids, and the real hub core. */
-export function testApp(config: Partial<Config> = {}) {
+export function testApp(config: Partial<Config> = {}, opts: { fetch?: (input: string, init?: RequestInit) => Promise<Response> } = {}) {
   const db = openSqlite(":memory:");
   migrate(db, join(import.meta.dirname, "../migrations"));
   const sql = sqliteDb(db);
@@ -62,6 +62,7 @@ export function testApp(config: Partial<Config> = {}) {
     clock,
     ids: { newId: () => `run-${++n}` },
     hub: { ...hub, notify: async () => void (notified++, await hub.notify()) },
+    fetch: opts.fetch,
   });
   /** Connects a fake bridge socket (hello sent). */
   const socketBridge = async (bridgeId = "mac-mini") => {

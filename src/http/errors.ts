@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { DomainError, type ErrorCode } from "../core/errors.ts";
 
-const STATUS: Record<ErrorCode, ContentfulStatusCode> = { invalid: 400, unauthorized: 401, not_found: 404, conflict: 409 };
+const STATUS: Record<ErrorCode, ContentfulStatusCode> = { invalid: 400, unauthorized: 401, forbidden: 403, not_found: 404, conflict: 409, disabled: 503 };
 
 /** One error shape for every route: { error: { code, message, details? } }. */
 export function onError(err: Error, c: Context) {

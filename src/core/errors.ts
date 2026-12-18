@@ -1,4 +1,4 @@
-export type ErrorCode = "invalid" | "not_found" | "conflict" | "unauthorized";
+export type ErrorCode = "invalid" | "not_found" | "conflict" | "unauthorized" | "forbidden" | "disabled";
 
 /** An expected failure the caller can act on. The HTTP layer maps `code` to a status. */
 export class DomainError extends Error {
