@@ -8,8 +8,8 @@
     {
       "binding": "DB",
       "database_name": "dalang",
-      // Filled in after `wrangler d1 create dalang` (see README). Local dev and tests don't need it.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // D1 "dalang", created by Irvan 2026-12-18.
+      "database_id": "be0cfb4d-be6f-4ecf-8d39-ad266021a3a2",
       "migrations_dir": "migrations"
     }
   ],

@@ -49,7 +49,7 @@ npm run db:migrate:local && npm run dev
 ## Deploy ke Cloudflare (sekali di awal)
 
 ```bash
-npx wrangler d1 create dalang                # salin database_id ke wrangler.jsonc
+# D1 `dalang` udah dibuat, id-nya ada di wrangler.jsonc
 npx wrangler d1 migrations apply dalang --remote
 npx wrangler secret put DALANG_API_TOKEN
 npm run deploy
