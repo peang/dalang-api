@@ -56,12 +56,16 @@ atau cookie login Google (buat dalang-web). `GET /health` publik.
 | POST | `/v1/projects` | Tambah: `{ id, name, goal, pmAgentId, rules?, folders?, readFolders?, status?, priority? }`. Nama folder harus ada di daftar dari bridge (`folders` di `GET /v1/bridges`) |
 | PATCH | `/v1/projects/:id` | Ubah sebagian field. `status: "paused"` nahan semua langkah baru |
 | DELETE | `/v1/projects/:id` | Hapus (ditolak kalau udah punya tugas) |
+| PATCH | `/v1/projects/:id/approvals` | Aturan aksi berisiko: `{ money?, publish?, release?, price?, delete? }`, isinya `ask`, `allow`, atau `deny`. **Cuma lewat login Google** |
 | GET | `/v1/tasks?projectId=&status=&label=&limit=` | List tugas, terbaru dulu |
 | POST | `/v1/tasks` | Kasih tugas ke PM: `{ projectId, title, description?, labels?, priority?, stepTimeoutMinutes? }` |
 | GET | `/v1/tasks/:id` | Tugas + semua langkahnya (tiap langkah bawa run-nya) |
 | PATCH | `/v1/tasks/:id` | Ubah `title`, `labels`, `priority` |
 | POST | `/v1/tasks/:id/reply` | Jawab PM, atau lanjutin tugas yang udah berhenti: `{ text }` |
 | POST | `/v1/tasks/:id/cancel` | Batalin, langkah yang lagi jalan dihentiin |
+| GET | `/v1/approvals?status=&projectId=&taskId=&limit=` | List persetujuan, terbaru dulu. `status=pending` = yang nunggu jawaban |
+| GET | `/v1/approvals/:id` | Satu persetujuan dengan isi lengkap aksinya |
+| POST | `/v1/approvals/:id/decide` | Jawab: `{ decision: "approve" \| "reject", reason? }`. **Cuma lewat login Google** |
 
 Bridge (Mac mini) gak pakai token: dia tanda tangan pakai Ed25519, lihat [docs/bridge-protocol.md](docs/bridge-protocol.md).
 Admin bisa lihat `GET /v1/bridges`: bridge mana yang online, berapa tugas yang lagi jalan, kapan terakhir ngabarin.
@@ -89,6 +93,18 @@ Tugas masuk ke PM project-nya. Tiap giliran PM nutup jawabannya dengan satu blok
   `readFolders` cuma bisa dibaca dan gak ikut antre. Tugas yang perlu ngubahnya nyebut folder itu di `folders`-nya sendiri.
   Biar gak antre, tugas bisa dikasih `folders` sendiri: sebagian dari folder project-nya. Tugas yang `waiting` ngelepas foldernya.
 - Progres live langkah yang lagi jalan: `GET /v1/runs/:runId/events`.
+
+### Persetujuan
+
+Lima jenis aksi: `money` (keluar uang), `publish` (posting atau kirim pesan ke orang lain), `release` (rilis ke production),
+`price` (ubah harga), `delete` (hapus data). Yang belum diatur di project = `ask`.
+
+- Yang disetujui satu aksi yang persis, sekali jalan. Beda satu karakter = aksi lain, ditanya lagi.
+- Selama ada yang `pending`, tugasnya `waiting` dengan `question: null`, dan gak ada yang jalan. `reply` ditolak (409) sampai semua
+  dijawab. Setelah itu PM lanjut sendiri.
+- `pending` gak pernah hangus. Status lain: `approved` (boleh sekali), `used` (udah lewat), `rejected`, `cancelled` (tugasnya keburu berakhir).
+- `deny` ngalahin persetujuan yang udah dikasih tapi belum kepakai.
+- Token admin gak bisa nyetujuin atau ngubah aturan, karena token itu dipegang script.
 
 ### Chat dan streaming
 

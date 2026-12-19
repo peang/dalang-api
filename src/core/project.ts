@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AgentId } from "./agent.ts";
+import type { ApprovalSettings } from "./approval.ts";
 
 export const ProjectStatus = z.enum(["idea", "active", "paused", "done"]);
 export type ProjectStatus = z.infer<typeof ProjectStatus>;
@@ -45,4 +46,5 @@ export const ProjectPatch = z.object(fields).partial().strict();
 export const ProjectFilter = z.object({ status: ProjectStatus.optional() });
 export type ProjectFilter = z.output<typeof ProjectFilter>;
 
-export type Project = NewProject & { createdAt: number; updatedAt: number };
+/** `approvals` has its own route, because only a logged-in person may change it. */
+export type Project = NewProject & { approvals: ApprovalSettings; createdAt: number; updatedAt: number };

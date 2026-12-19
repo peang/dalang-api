@@ -1,5 +1,5 @@
 import { DomainError } from "./errors.ts";
-import type { AgentRepository, Clock, Ids, NextStep, ProjectRepository, RunRepository, TaskRepository, TaskState } from "./ports.ts";
+import type { AgentRepository, ApprovalRepository, Clock, Ids, NextStep, ProjectRepository, RunRepository, TaskRepository, TaskState } from "./ports.ts";
 import { pmPrompt, workPrompt } from "./task-prompt.ts";
 import { MAX_BAD_TURNS, PM_TIMEOUT_MS, STEPS_PER_INPUT, readDecision, type Task, type TaskStepView } from "./task.ts";
 
@@ -15,14 +15,16 @@ export class TaskFlow {
   private readonly projects: ProjectRepository;
   private readonly agents: AgentRepository;
   private readonly runs: RunRepository;
+  private readonly approvals: ApprovalRepository;
   private readonly clock: Clock;
   private readonly ids: Ids;
 
-  constructor(deps: { tasks: TaskRepository; projects: ProjectRepository; agents: AgentRepository; runs: RunRepository; clock: Clock; ids: Ids }) {
+  constructor(deps: { tasks: TaskRepository; projects: ProjectRepository; agents: AgentRepository; runs: RunRepository; approvals: ApprovalRepository; clock: Clock; ids: Ids }) {
     this.tasks = deps.tasks;
     this.projects = deps.projects;
     this.agents = deps.agents;
     this.runs = deps.runs;
+    this.approvals = deps.approvals;
     this.clock = deps.clock;
     this.ids = deps.ids;
   }
@@ -39,13 +41,14 @@ export class TaskFlow {
     const project = await this.projects.get(task.projectId);
     if (!project) throw new DomainError("not_found", `Project "${task.projectId}" gak ada`);
     const agents = (await this.agents.list()).filter((a) => a.status === "active");
+    const approvals = await this.approvals.list({ taskId: task.id, limit: 20 });
     return this.next(task, steps, {
       kind: "pm",
       agentId: project.pmAgentId,
       title: PM_TITLE,
       uses: [],
       userInput: extra.userInput ?? null,
-      prompt: pmPrompt({ project, task, steps, agents, ...extra }),
+      prompt: pmPrompt({ project, task, steps, agents, approvals, ...extra }),
       timeoutMs: PM_TIMEOUT_MS,
     });
   }
@@ -65,6 +68,8 @@ export class TaskFlow {
     if (run.status === "cancelled") {
       return move("failed", { status: "waiting", question: `Langkah ${step.seq} (${step.title}) lu hentiin. Lanjutnya gimana?` });
     }
+    // Something it tried is held back: stop here, so nothing runs (and no container stays) until the user answers.
+    if (await this.approvals.pending(task.id)) return move(ok ? "done" : "failed", { status: "waiting", question: null });
     if (step.kind === "work") return move(ok ? "done" : "failed", ...(await this.toPm(task, steps)));
 
     const read = ok ? readDecision(run.output ?? "") : { ok: false as const, why: run.error ?? "PM gagal jalan" };
@@ -84,6 +89,7 @@ export class TaskFlow {
     if (bad) return move("failed", ...(await this.retryPm(task, steps, step.seq, bad, bad)));
 
     const project = await this.projects.get(task.projectId);
+    const approved = await this.approvals.list({ taskId: task.id, status: "approved", limit: 20 });
     return move(
       "done",
       { status: "working" },
@@ -93,14 +99,24 @@ export class TaskFlow {
         title: d.title,
         uses: d.uses,
         userInput: null,
-        prompt: workPrompt({ project: project!, task, title: d.title, instructions: d.instructions, given }),
+        prompt: workPrompt({ project: project!, task, title: d.title, instructions: d.instructions, given, approved }),
         timeoutMs: task.stepTimeoutMs,
       }),
     );
   }
 
-  /** Picks up tasks whose run ended without anyone moving them on: an expired run, or a crash in between. */
+  /** Goes on with a task once every approval it waited for has an answer. Safe to call at any time. */
+  async resume(taskId: string): Promise<void> {
+    const task = await this.tasks.get(taskId);
+    if (task?.status !== "waiting" || task.question !== null || (await this.approvals.pending(taskId))) return;
+    const steps = await this.steps(taskId);
+    const next = await this.pmTurn(task, steps);
+    await this.tasks.reopen({ id: taskId, from: "waiting", maxSeq: firstMaxSeq(steps.at(-1)?.seq ?? 0), next, now: this.clock.now() });
+  }
+
+  /** Picks up tasks nobody moved on: their run expired, or something crashed in between. */
   async sweep(): Promise<void> {
+    for (const id of await this.tasks.answered(20)) await this.resume(id).catch((err) => console.error("resume", id, err));
     for (const runId of await this.tasks.unsettled(20)) await this.settle(runId).catch((err) => console.error("settle", runId, err));
   }
 

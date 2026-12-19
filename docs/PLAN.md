@@ -21,7 +21,7 @@ Dalang gak terikat ke Hermes. Hermes cuma salah satu runtime di balik bridge.
 |---|---|---|
 | 1 | Project, tugas, dan langkah yang diatur PM | Jalan |
 | 2 | Folder dan surat tugas | Jalan |
-| 3 | Persetujuan | Belum |
+| 3 | Persetujuan | PR ini |
 | 4 | Key dan pintu | Belum |
 | 5 | Kabar ke Telegram | Belum |
 | 6 | Biaya dan budget | Belum |
@@ -54,7 +54,10 @@ Dalang gak terikat ke Hermes. Hermes cuma salah satu runtime di balik bridge.
 - Yang disetujui satu aksi yang persis, bukan akses. Isinya dikunci: sekali setuju, sekali jalan; kalau isinya beda, ditolak.
 - Yang diatur: keluar uang, posting atau kirim pesan ke orang lain, rilis ke production, ubah harga, hapus data.
 - Pilihan per project: Tanya dulu (bawaan), Boleh langsung, Dilarang. Cuma Irvan lewat login Google yang bisa ngubah.
-- Tugas yang nunggu persetujuan statusnya Nunggu lu.
+- Aksi yang ditahan dicatat dengan isi persisnya. Langkahnya ditutup, container-nya dihapus, dan tugasnya jadi Nunggu lu.
+- Disetujui = PM lanjut sendiri, dan aksi yang sama persis boleh lewat sekali. Ditolak = PM dikasih tau alasannya.
+- Permintaan gak pernah hangus, harus dijawab. Yang batal cuma kalau tugasnya selesai atau dibatalin.
+- Yang beneran nahan aksinya itu pintu (tahap 4). Sebelum itu belum ada aksi yang ketahan.
 
 ### 4. Key dan pintu
 
@@ -74,6 +77,7 @@ Dalang gak terikat ke Hermes. Hermes cuma salah satu runtime di balik bridge.
 - Bot baru khusus Dalang, grup baru selama masa coba.
 - Tiap project punya tujuan kabar sendiri: topic dibikinin, atau disambungin pakai `/hubungkan KODE`.
 - Yang dikabarin: tugas selesai, gagal, nunggu lu, dan persetujuan. Bisa dijawab langsung dari Telegram.
+- Persetujuan yang belum dijawab diingetin tiap 1 jam sampai dijawab.
 
 ### 6. Biaya dan budget
 
@@ -104,6 +108,7 @@ Dalang gak terikat ke Hermes. Hermes cuma salah satu runtime di balik bridge.
 | Hal | Saran | Perlu sebelum |
 |---|---|---|
 | Internet dari container | Terbuka, tapi key dan layanan Mac mini ketutup. Project sensitif pakai daftar situs | Tahap 4 |
+| Pengingat persetujuan pas malam | Diam jam 22.00-07.00 WIB, lalu lanjut | Tahap 5 |
 | Repo ini public | Jadiin private | Kapan aja |
 
 ## Dicek nanti

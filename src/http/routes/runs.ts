@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { ApprovalService } from "../../core/approvals.ts";
 import type { BridgeService } from "../../core/bridges.ts";
 import type { RunService } from "../../core/runs.ts";
 
@@ -20,7 +21,7 @@ export function runRoutes(runs: RunService) {
 }
 
 /** What a bridge on the runtime's machine calls. Outbound from that machine only: Dalang never calls it. */
-export function bridgeRoutes(runs: RunService, bridges: BridgeService) {
+export function bridgeRoutes(runs: RunService, bridges: BridgeService, approvals: ApprovalService) {
   return new Hono()
     .post("/heartbeat", async (c) => {
       await bridges.heartbeat(c.req.header("x-bridge-id") ?? "", await c.req.json());
@@ -30,6 +31,7 @@ export function bridgeRoutes(runs: RunService, bridges: BridgeService) {
       const claimed = await runs.claim(await c.req.json());
       return claimed ? c.json(claimed) : c.body(null, 204);
     })
+    .post("/runs/:id/actions", async (c) => c.json(await approvals.ask(c.req.param("id"), c.req.header("x-bridge-id") ?? "", await c.req.json())))
     .post("/runs/:id/complete", async (c) => {
       const bridgeId = c.req.header("x-bridge-id") ?? "";
       return c.json({ run: await runs.complete(c.req.param("id"), bridgeId, await c.req.json()) });

@@ -1,6 +1,7 @@
 // Every interface the core needs from the outside world. Named after what the app needs, never after a vendor
 // product: no D1, DO, R2 or KV here. Adapters in src/adapters/* implement them.
 import type { Agent, RuntimeKind } from "./agent.ts";
+import type { Approval, ApprovalFilter, ApprovalSettings } from "./approval.ts";
 import type { Run, RunFilter, RunOutcome, RunSpec } from "./run.ts";
 import type { BridgeState } from "./bridge.ts";
 import type { Conversation, ConversationFilter } from "./conversation.ts";
@@ -46,7 +47,10 @@ export interface ProjectRepository {
   get(id: string): Promise<Project | null>;
   /** Throws DomainError("conflict") when the id is taken. */
   insert(project: Project): Promise<void>;
+  /** Everything except `approvals`. */
   update(project: Project): Promise<boolean>;
+  /** Sets the given kinds, keeps the rest. Returns false when the project does not exist. */
+  setApprovals(id: string, set: Partial<ApprovalSettings>, now: number): Promise<boolean>;
   /** Throws DomainError("conflict") when the project has tasks. */
   remove(id: string): Promise<boolean>;
 }
@@ -60,7 +64,8 @@ export interface NextStep {
 /** Where a move leaves the task. */
 export type TaskState =
   | { status: "working" }
-  | { status: "waiting"; question: string }
+  /** No question: it waits for its pending approvals. */
+  | { status: "waiting"; question: string | null }
   | { status: "done"; result: string }
   | { status: "failed"; error: string };
 
@@ -73,14 +78,29 @@ export interface TaskRepository {
   stepByRun(runId: string): Promise<TaskStep | null>;
   /** Runs that are over while their step is still running. */
   unsettled(limit: number): Promise<string[]>;
+  /** Tasks that waited for approvals and have none pending any more. */
+  answered(limit: number): Promise<string[]>;
   /** queued -> working, when a bridge picked up one of its runs. */
   started(id: string, now: number): Promise<void>;
   /** All or nothing: closes the step, sets the task's state and adds the next step. Does nothing unless the step is still running. */
   advance(args: { stepId: string; close: "done" | "failed"; state: TaskState; next: NextStep | null; now: number }): Promise<void>;
   /** A task that stopped goes back to queued with a new step. Returns false when it is no longer `from`. */
   reopen(args: { id: string; from: Task["status"]; maxSeq: number; next: NextStep; now: number }): Promise<boolean>;
-  /** Cancels the task, its step and its queued run. Returns the run of that step, or null when the task was over already. */
+  /** Cancels the task, its step, its queued run and its open approvals. Returns the run of that step, or null when the task was over already. */
   cancel(id: string, now: number): Promise<{ runId: string | null } | null>;
+}
+
+export interface ApprovalRepository {
+  /** Returns false when the same action of the same task is pending already. */
+  insert(approval: Approval): Promise<boolean>;
+  get(id: string): Promise<Approval | null>;
+  list(filter: ApprovalFilter): Promise<Approval[]>;
+  /** A pending approval of the task, for one action or any. */
+  pending(taskId: string, fingerprint?: string): Promise<string | null>;
+  /** Atomically turns one approved action into used. Returns its id, or null when there is none. */
+  use(taskId: string, fingerprint: string, now: number): Promise<string | null>;
+  /** Returns false when it is not pending. */
+  decide(args: { id: string; status: "approved" | "rejected"; by: string; reason: string | null; now: number }): Promise<boolean>;
 }
 
 export interface ConversationRepository {

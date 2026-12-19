@@ -4,7 +4,8 @@ import { Folders, Priority } from "./project.ts";
 import type { Run } from "./run.ts";
 
 /**
- * queued: waiting for its turn. working: the PM or an agent is on it. waiting: the user must answer `question`.
+ * queued: waiting for its turn. working: the PM or an agent is on it. waiting: the user must answer `question`, or its pending
+ * approvals when there is no question.
  */
 export const TaskStatus = z.enum(["queued", "working", "waiting", "done", "failed", "cancelled"]);
 export type TaskStatus = z.infer<typeof TaskStatus>;

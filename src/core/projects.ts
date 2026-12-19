@@ -1,3 +1,4 @@
+import { approvalSettings } from "./approval.ts";
 import { DomainError } from "./errors.ts";
 import type { AgentRepository, BridgeRepository, Clock, Hub, ProjectRepository } from "./ports.ts";
 import { NewProject, ProjectFilter, ProjectPatch, type Project } from "./project.ts";
@@ -35,7 +36,7 @@ export class ProjectService {
     await this.needFolders([...data.folders, ...data.readFolders]);
     onePerFolder(data);
     const now = this.clock.now();
-    const project: Project = { ...data, createdAt: now, updatedAt: now };
+    const project: Project = { ...data, approvals: approvalSettings(), createdAt: now, updatedAt: now };
     await this.repo.insert(project);
     return project;
   }

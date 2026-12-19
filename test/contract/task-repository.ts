@@ -2,9 +2,11 @@
 import { describe, expect, it } from "vitest";
 import type { SqlDb } from "../../src/adapters/sql/db.ts";
 import { SqlAgentRepository } from "../../src/adapters/sql/agents.ts";
+import { SqlApprovalRepository } from "../../src/adapters/sql/approvals.ts";
 import { SqlProjectRepository } from "../../src/adapters/sql/projects.ts";
 import { SqlRunRepository } from "../../src/adapters/sql/runs.ts";
 import { SqlTaskRepository } from "../../src/adapters/sql/tasks.ts";
+import { approvalSettings } from "../../src/core/approval.ts";
 import type { NextStep } from "../../src/core/ports.ts";
 import { sampleAgent } from "./agent-repository.ts";
 import { queued } from "./run-repository.ts";
@@ -20,7 +22,7 @@ export function taskRepositoryContract(name: string, makeDb: () => Promise<SqlDb
       const db = await makeDb();
       await new SqlAgentRepository(db).insert(sampleAgent({ id: "a", name: "A", maxParallel: 5 }));
       const projects = new SqlProjectRepository(db);
-      await projects.insert({ id: "p", name: "P", goal: "g", pmAgentId: "a", rules: "", folders: ["f"], readFolders: ["r"], status: "active", priority: "high", createdAt: 1, updatedAt: 1 });
+      await projects.insert({ id: "p", name: "P", goal: "g", pmAgentId: "a", rules: "", folders: ["f"], readFolders: ["r"], status: "active", priority: "high", approvals: approvalSettings(), createdAt: 1, updatedAt: 1 });
       const tasks = new SqlTaskRepository(db);
       const runs = new SqlRunRepository(db);
       await tasks.insert(
@@ -72,6 +74,33 @@ export function taskRepositoryContract(name: string, makeDb: () => Promise<SqlDb
       expect((await Promise.all([reopen("r3"), reopen("r4")])).filter(Boolean)).toHaveLength(1);
       expect(await runs.list({ taskId: "t", limit: 10 })).toHaveLength(2);
       expect(await tasks.unsettled(10)).toEqual([]);
+    });
+
+    it("asks once per action, lets an approved one through once, and voids what is left when the task ends", async () => {
+      const { db, tasks, projects } = await setup();
+      const approvals = new SqlApprovalRepository(db);
+      const ask = (id: string, fingerprint: string) =>
+        approvals.insert({
+          id, projectId: "p", taskId: "t", runId: "r1", agentId: "a", kind: "publish", title: "x", content: "y", fingerprint, status: "pending",
+          decidedBy: null, reason: null, createdAt: 1, decidedAt: null, usedAt: null,
+        });
+      expect([await ask("1", "f"), await ask("2", "f"), await ask("3", "g"), await ask("4", "h")]).toEqual([true, false, true, true]);
+      const decide = (id: string) => approvals.decide({ id, status: "approved", by: "me", reason: null, now: 2 });
+      expect([await decide("1"), await decide("1"), await decide("3")]).toEqual([true, false, true]);
+      expect((await Promise.all([approvals.use("t", "f", 3), approvals.use("t", "f", 3)])).filter(Boolean)).toEqual(["1"]);
+      expect(await approvals.use("other", "g", 3)).toBeNull();
+
+      await tasks.advance({ stepId: "s-r1", close: "done", state: { status: "waiting", question: null }, next: null, now: 4 });
+      expect(await tasks.answered(5)).toEqual([]);
+      expect(await approvals.pending("t")).toBe("4");
+      await decide("4");
+      expect(await tasks.answered(5)).toEqual(["t"]);
+      await tasks.cancel("t", 5);
+      expect((await approvals.list({ taskId: "t", limit: 5 })).map((a) => [a.id, a.status]).sort()).toEqual([["1", "used"], ["3", "cancelled"], ["4", "cancelled"]]);
+
+      await projects.setApprovals("p", { price: "allow" }, 6);
+      await projects.setApprovals("p", { money: "deny" }, 6);
+      expect((await projects.get("p"))?.approvals).toEqual({ money: "deny", publish: "ask", release: "ask", price: "allow", delete: "ask" });
     });
   });
 }

@@ -2,6 +2,7 @@
 import { d1Db } from "../adapters/cloudflare/d1.ts";
 import { DalangHub, hubConnect, hubPort } from "../adapters/cloudflare/hub-do.ts";
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
+import { SqlApprovalRepository } from "../adapters/sql/approvals.ts";
 import { SqlBridgeRepository } from "../adapters/sql/bridges.ts";
 import { SqlConversationRepository } from "../adapters/sql/conversations.ts";
 import { SqlProjectRepository } from "../adapters/sql/projects.ts";
@@ -38,6 +39,7 @@ export default {
           conversations: new SqlConversationRepository(db),
           projects: new SqlProjectRepository(db),
           tasks: new SqlTaskRepository(db),
+          approvals: new SqlApprovalRepository(db),
           bridges: new SqlBridgeRepository(db),
           clock: systemClock,
           ids: randomIds,

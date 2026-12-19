@@ -147,6 +147,15 @@ export class SqlTaskRepository implements TaskRepository {
     return rows.map((r) => r.run_id);
   }
 
+  async answered(limit: number): Promise<string[]> {
+    const rows = await this.db.all<{ id: string }>(
+      `SELECT id FROM tasks WHERE status = 'waiting' AND question IS NULL
+          AND NOT EXISTS (SELECT 1 FROM approvals a WHERE a.task_id = tasks.id AND a.status = 'pending') ORDER BY updated_at LIMIT ?`,
+      [limit],
+    );
+    return rows.map((r) => r.id);
+  }
+
   async started(id: string, now: number): Promise<void> {
     await this.db.run(`UPDATE tasks SET status = 'working', updated_at = ? WHERE id = ? AND status = 'queued'`, [now, id]);
   }
@@ -167,6 +176,14 @@ export class SqlTaskRepository implements TaskRepository {
         ],
       ],
     ];
+    // An approval is for this task's work: what was not used when the task ends is void.
+    if (over) {
+      batch.push([
+        `UPDATE approvals SET status = 'cancelled' WHERE status IN ('pending', 'approved')
+            AND task_id = (SELECT task_id FROM task_steps WHERE id = ? AND status = 'running')`,
+        [stepId],
+      ]);
+    }
     if (next) batch.push([`${runInsert} WHERE ${open}`, [...runValues(next.run), stepId]]);
     // Closing the old step ends the condition, and must come before the new one: a task has one running step.
     batch.push([`UPDATE task_steps SET status = ?, finished_at = ? WHERE id = ? AND status = 'running'`, [close, now, stepId]]);
@@ -199,6 +216,11 @@ export class SqlTaskRepository implements TaskRepository {
         `UPDATE task_steps SET status = 'cancelled', finished_at = ? WHERE status = 'running' AND task_id = ?
             AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND status = 'cancelled')`,
         [now, id, id],
+      ],
+      [
+        `UPDATE approvals SET status = 'cancelled' WHERE status IN ('pending', 'approved') AND task_id = ?
+            AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND status = 'cancelled')`,
+        [id, id],
       ],
     ]);
     return task!.changes > 0 ? { runId: step?.run_id ?? null } : null;

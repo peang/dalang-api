@@ -7,6 +7,7 @@ import { serve } from "@hono/node-server";
 import { attachHub, type NodeHub } from "../adapters/node/hub-ws.ts";
 import { migrate, openSqlite, sqliteDb } from "../adapters/node/sqlite.ts";
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
+import { SqlApprovalRepository } from "../adapters/sql/approvals.ts";
 import { SqlBridgeRepository } from "../adapters/sql/bridges.ts";
 import { SqlConversationRepository } from "../adapters/sql/conversations.ts";
 import { SqlRunEventRepository } from "../adapters/sql/run-events.ts";
@@ -48,6 +49,7 @@ const app = createApp({
   conversations: new SqlConversationRepository(sql),
   projects: new SqlProjectRepository(sql),
   tasks: new SqlTaskRepository(sql),
+  approvals: new SqlApprovalRepository(sql),
   bridges,
   clock: systemClock,
   ids: randomIds,

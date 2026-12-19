@@ -1,3 +1,4 @@
+import { approvalSettings, type ApprovalSettings } from "../../core/approval.ts";
 import { DomainError } from "../../core/errors.ts";
 import type { ProjectRepository } from "../../core/ports.ts";
 import type { Priority, Project, ProjectFilter } from "../../core/project.ts";
@@ -11,6 +12,7 @@ interface Row {
   rules: string;
   folders: string;
   read_folders: string;
+  approvals: string;
   status: string;
   priority: number;
   created_at: number;
@@ -34,6 +36,7 @@ const toProject = (r: Row): Project => ({
   readFolders: JSON.parse(r.read_folders) as string[],
   status: r.status as Project["status"],
   priority: priorityOf(r.priority),
+  approvals: approvalSettings(JSON.parse(r.approvals) as Partial<ApprovalSettings>),
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
 });
@@ -50,11 +53,11 @@ export class SqlProjectRepository implements ProjectRepository {
 
   async list(filter: ProjectFilter): Promise<Project[]> {
     const where = filter.status ? "WHERE status = ?" : "";
-    return (await this.db.all<Row>(`SELECT ${COLUMNS} FROM projects ${where} ORDER BY priority, name`, filter.status ? [filter.status] : [])).map(toProject);
+    return (await this.db.all<Row>(`SELECT ${COLUMNS}, approvals FROM projects ${where} ORDER BY priority, name`, filter.status ? [filter.status] : [])).map(toProject);
   }
 
   async get(id: string): Promise<Project | null> {
-    const [row] = await this.db.all<Row>(`SELECT ${COLUMNS} FROM projects WHERE id = ?`, [id]);
+    const [row] = await this.db.all<Row>(`SELECT ${COLUMNS}, approvals FROM projects WHERE id = ?`, [id]);
     return row ? toProject(row) : null;
   }
 
@@ -75,6 +78,10 @@ export class SqlProjectRepository implements ProjectRepository {
       [...rest, id!],
     );
     return changes > 0;
+  }
+
+  async setApprovals(id: string, set: Partial<ApprovalSettings>, now: number): Promise<boolean> {
+    return (await this.db.run(`UPDATE projects SET approvals = json_patch(approvals, ?), updated_at = ? WHERE id = ?`, [JSON.stringify(set), now, id])).changes > 0;
   }
 
   async remove(id: string): Promise<boolean> {
