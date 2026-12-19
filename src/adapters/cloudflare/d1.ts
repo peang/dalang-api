@@ -11,5 +11,9 @@ export function d1Db(db: D1Database): SqlDb {
       const { meta } = await db.prepare(sql).bind(...params).run();
       return { changes: meta.changes ?? 0 };
     },
+    async batch(statements) {
+      const done = await db.batch(statements.map(([sql, params]) => db.prepare(sql).bind(...params)));
+      return done.map(({ meta }) => ({ changes: meta.changes ?? 0 }));
+    },
   };
 }

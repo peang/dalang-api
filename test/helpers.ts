@@ -6,7 +6,9 @@ import { SqlAgentRepository } from "../src/adapters/sql/agents.ts";
 import { SqlBridgeRepository } from "../src/adapters/sql/bridges.ts";
 import { SqlConversationRepository } from "../src/adapters/sql/conversations.ts";
 import { SqlRunEventRepository } from "../src/adapters/sql/run-events.ts";
+import { SqlProjectRepository } from "../src/adapters/sql/projects.ts";
 import { SqlRunRepository } from "../src/adapters/sql/runs.ts";
+import { SqlTaskRepository } from "../src/adapters/sql/tasks.ts";
 import { BridgeService } from "../src/core/bridges.ts";
 import type { Config } from "../src/core/config.ts";
 import { HubCore, localHub, type HubSocket } from "../src/core/hub/hub.ts";
@@ -58,6 +60,8 @@ export function testApp(config: Partial<Config> = {}, opts: { fetch?: (input: st
     agents: new SqlAgentRepository(sql),
     runs,
     conversations: new SqlConversationRepository(sql),
+    projects: new SqlProjectRepository(sql),
+    tasks: new SqlTaskRepository(sql),
     bridges,
     clock,
     ids: { newId: () => `run-${++n}` },

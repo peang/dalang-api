@@ -17,11 +17,15 @@ export const RunFilter = z.object({
   status: RunStatus.optional(),
   agentId: AgentId.optional(),
   conversationId: z.string().max(80).optional(),
+  taskId: z.string().max(80).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 export type RunFilter = z.output<typeof RunFilter>;
 
 export type Tokens = Record<string, number>;
+
+/** Why a run exists: a message in a conversation, one step of a task, or asked directly through the API. Never two of these. */
+export type RunSource = { type: "conversation" | "task"; id: string } | { type: "api"; id: null };
 
 export interface Run {
   id: string;
@@ -40,8 +44,7 @@ export interface Run {
   startedAt: number | null;
   expiresAt: number | null;
   finishedAt: number | null;
-  /** Set when the run is one message of a chat. */
-  conversationId: string | null;
+  source: RunSource;
   stopRequestedAt: number | null;
 }
 
@@ -54,6 +57,7 @@ export interface RunSpec {
   prompt: string;
   timeoutMs: number;
   conversationId: string | null;
+  taskId: string | null;
   /**
    * The runtime session this run belongs to. Same for every message of a conversation, so the runtime keeps the
    * context; a task gets its own. The system prompt (role/SOP) is sent with every run, so a changed SOP applies

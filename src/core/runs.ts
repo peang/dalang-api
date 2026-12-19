@@ -1,8 +1,9 @@
 import { RuntimeKind } from "./agent.ts";
 import { DomainError } from "./errors.ts";
-import type { AgentRepository, Clock, ConversationRepository, Hub, Ids, RunRepository } from "./ports.ts";
+import type { AgentRepository, Clock, ConversationRepository, Hub, Ids, RunRepository, TaskRepository } from "./ports.ts";
 import { buildSystemPrompt } from "./prompt.ts";
-import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSpec } from "./run.ts";
+import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSource, type RunSpec } from "./run.ts";
+import type { TaskFlow } from "./task-flow.ts";
 import { parse } from "./validate.ts";
 
 /** The task queue: Dalang decides what runs and how many at once; bridges only execute. */
@@ -13,18 +14,22 @@ export class RunService {
   private readonly ids: Ids;
   private readonly hub: Hub;
   private readonly conversations: ConversationRepository;
+  private readonly tasks: TaskRepository;
+  private readonly flow: TaskFlow;
 
-  constructor(deps: { runs: RunRepository; agents: AgentRepository; conversations: ConversationRepository; clock: Clock; ids: Ids; hub: Hub }) {
+  constructor(deps: { runs: RunRepository; agents: AgentRepository; conversations: ConversationRepository; tasks: TaskRepository; flow: TaskFlow; clock: Clock; ids: Ids; hub: Hub }) {
     this.runs = deps.runs;
     this.agents = deps.agents;
     this.conversations = deps.conversations;
+    this.tasks = deps.tasks;
+    this.flow = deps.flow;
     this.clock = deps.clock;
     this.ids = deps.ids;
     this.hub = deps.hub;
   }
 
-  /** Queues a task. `conversationId` is set by ConversationService for chat messages, never by the client. */
-  async create(input: unknown, conversationId: string | null = null): Promise<Run> {
+  /** Queues a task. `source` is set by ConversationService for chat messages, never by the client. */
+  async create(input: unknown, source: RunSource = { type: "api", id: null }): Promise<Run> {
     const data = parse(NewRun, input);
     if (!(await this.agents.get(data.agentId))) throw new DomainError("invalid", `Agent "${data.agentId}" gak ada`);
     const run: Run = {
@@ -44,7 +49,7 @@ export class RunService {
       startedAt: null,
       expiresAt: null,
       finishedAt: null,
-      conversationId,
+      source,
       stopRequestedAt: null,
     };
     await this.runs.insert(run);
@@ -68,7 +73,7 @@ export class RunService {
     if (!(await this.runs.cancelQueued(id, this.clock.now()))) {
       throw new DomainError("conflict", `Run statusnya ${run.status}, cuma yang masih antre yang bisa dibatalin`);
     }
-    await this.hub.ended(id).catch(() => {});
+    await this.over(id);
     return this.get(id);
   }
 
@@ -79,7 +84,7 @@ export class RunService {
   async stop(id: string): Promise<Run> {
     const run = await this.get(id);
     if (run.status === "queued" && (await this.runs.cancelQueued(id, this.clock.now()))) {
-      await this.hub.ended(id).catch(() => {});
+      await this.over(id);
       return this.get(id);
     }
     if (run.bridgeId && (await this.runs.requestStop(id, this.clock.now()))) {
@@ -100,8 +105,13 @@ export class RunService {
   async claim(input: unknown): Promise<{ run: Run; spec: RunSpec } | null> {
     const req = parse(ClaimRequest, input);
     const runtime = parse(RuntimeKind, req.runtime);
+    // Every poll passes here, so a task never stays stuck on a run that ended without a report.
+    await this.flow.sweep();
     const run = await this.runs.claimNext({ runtime, bridgeId: req.bridgeId, now: this.clock.now(), graceMs: RUN_GRACE_MS });
     if (!run) return null;
+    const conversationId = run.source.type === "conversation" ? run.source.id : null;
+    const taskId = run.source.type === "task" ? run.source.id : null;
+    if (taskId) await this.tasks.started(taskId, this.clock.now());
     const agent = await this.agents.get(run.agentId);
     if (!agent) throw new DomainError("not_found", `Agent "${run.agentId}" gak ada`);
     const spec: RunSpec = {
@@ -111,8 +121,9 @@ export class RunService {
       systemPrompt: buildSystemPrompt(agent),
       prompt: run.prompt,
       timeoutMs: run.timeoutMs,
-      conversationId: run.conversationId,
-      sessionKey: run.conversationId ? `dalang-conv-${run.conversationId}` : `dalang-run-${run.id}`,
+      conversationId,
+      taskId,
+      sessionKey: conversationId ? `dalang-conv-${conversationId}` : `dalang-run-${run.id}`,
     };
     return { run, spec };
   }
@@ -124,14 +135,20 @@ export class RunService {
       throw new DomainError("conflict", `Run "${id}" bukan lagi jalan di bridge ini`);
     }
     const run = await this.get(id);
-    if (run.conversationId) {
-      if (outcome.sessionId) await this.conversations.setSession(run.conversationId, outcome.sessionId, this.clock.now());
-      else await this.conversations.touch(run.conversationId, this.clock.now());
+    if (run.source.type === "conversation") {
+      if (outcome.sessionId) await this.conversations.setSession(run.source.id, outcome.sessionId, this.clock.now());
+      else await this.conversations.touch(run.source.id, this.clock.now());
     }
-    // A slot just freed up: queued runs of the same agent may start now.
+    // A slot just freed up, and a task may have a next step: queued runs may start now.
+    await this.over(id);
     await this.hub.notify().catch(() => {});
-    await this.hub.ended(id).catch(() => {});
     return run;
+  }
+
+  /** The run ended: move its task on and close its live streams. The run itself is already stored, so neither may fail it. */
+  private async over(id: string): Promise<void> {
+    await this.flow.settle(id).catch((err) => console.error("settle", id, err)); // the next claim sweeps it up
+    await this.hub.ended(id).catch(() => {});
   }
 }
 

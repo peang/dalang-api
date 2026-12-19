@@ -56,6 +56,7 @@ describe("chat", () => {
     const t = await setup();
     await t.send("satu");
     const first = await t.claim();
+    expect(first.run.source).toEqual({ type: "conversation", id: t.conversation.id });
     expect(first.spec).toMatchObject({ conversationId: t.conversation.id, sessionKey: `dalang-conv-${t.conversation.id}` });
     await t.complete(first.run.id, "s1");
 
@@ -69,6 +70,7 @@ describe("chat", () => {
     const task = (await json(await t.call("POST", "/v1/runs", { agentId: "pepen", prompt: "x" }))).run;
     await t.complete(second.run.id, "s1");
     const claimed = await t.claim();
+    expect(claimed.run.source).toEqual({ type: "api", id: null });
     expect(claimed.spec).toMatchObject({ runId: task.id, conversationId: null, sessionKey: `dalang-run-${task.id}` });
   });
 

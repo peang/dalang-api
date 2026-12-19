@@ -12,18 +12,25 @@ import type {
   ConversationRepository,
   Hub,
   Ids,
+  ProjectRepository,
   RunRepository,
+  TaskRepository,
 } from "../core/ports.ts";
 import { ConversationService } from "../core/conversations.ts";
 import { BridgeService } from "../core/bridges.ts";
+import { ProjectService } from "../core/projects.ts";
 import { RunService } from "../core/runs.ts";
+import { TaskFlow } from "../core/task-flow.ts";
+import { TaskService } from "../core/tasks.ts";
 import { onError } from "./errors.ts";
 import { requireAdmin } from "./middleware/auth.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { requireBridge } from "./middleware/bridge-auth.ts";
 import { agentRoutes } from "./routes/agents.ts";
 import { conversationRoutes } from "./routes/conversations.ts";
+import { projectRoutes } from "./routes/projects.ts";
 import { bridgeRoutes, runRoutes } from "./routes/runs.ts";
+import { taskRoutes } from "./routes/tasks.ts";
 
 /** Where dalang-bridge opens its socket. Handled by each platform entry, not by Hono. */
 export const BRIDGE_CONNECT_PATH = "/v1/bridge/connect";
@@ -33,6 +40,8 @@ export interface AppDeps {
   agents: AgentRepository;
   runs: RunRepository;
   conversations: ConversationRepository;
+  projects: ProjectRepository;
+  tasks: TaskRepository;
   bridges: BridgeRepository;
   clock: Clock;
   ids: Ids;
@@ -44,10 +53,13 @@ export interface AppDeps {
 /** The one Hono app. Every entry (Cloudflare, Node) builds it the same way, only with different adapters. */
 export function createApp(deps: AppDeps) {
   const agents = new AgentService({ repo: deps.agents, clock: deps.clock });
+  const flow = new TaskFlow({ tasks: deps.tasks, projects: deps.projects, agents: deps.agents, runs: deps.runs, clock: deps.clock, ids: deps.ids });
   const runs = new RunService({
     runs: deps.runs,
     agents: deps.agents,
     conversations: deps.conversations,
+    tasks: deps.tasks,
+    flow,
     clock: deps.clock,
     ids: deps.ids,
     hub: deps.hub,
@@ -60,6 +72,8 @@ export function createApp(deps: AppDeps) {
     clock: deps.clock,
     ids: deps.ids,
   });
+  const projects = new ProjectService({ repo: deps.projects, agents: deps.agents, clock: deps.clock, hub: deps.hub });
+  const tasks = new TaskService({ tasks: deps.tasks, projects: deps.projects, flow, runs, clock: deps.clock, ids: deps.ids, hub: deps.hub });
   const bridges = new BridgeService({ repo: deps.bridges, clock: deps.clock });
 
   const loginCfg = loginConfig(deps.config);
@@ -90,6 +104,8 @@ export function createApp(deps: AppDeps) {
   admin.route("/agents", agentRoutes(agents));
   admin.route("/runs", runRoutes(runs));
   admin.route("/conversations", conversationRoutes(conversations));
+  admin.route("/projects", projectRoutes(projects));
+  admin.route("/tasks", taskRoutes(tasks));
   admin.get("/bridges", async (c) => c.json({ bridges: await bridges.list() }));
 
   const bridge = new Hono();

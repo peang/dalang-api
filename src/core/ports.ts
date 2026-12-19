@@ -5,6 +5,8 @@ import type { Run, RunFilter, RunOutcome, RunSpec } from "./run.ts";
 import type { BridgeState } from "./bridge.ts";
 import type { Conversation, ConversationFilter } from "./conversation.ts";
 import type { RunEvent, RunEventIn } from "./event.ts";
+import type { Project, ProjectFilter } from "./project.ts";
+import type { Task, TaskFilter, TaskStep } from "./task.ts";
 
 export interface AgentRepository {
   list(): Promise<Agent[]>;
@@ -24,7 +26,8 @@ export interface RunRepository {
   /**
    * Atomically moves the oldest queued run of an active agent on `runtime` to running, skipping agents that
    * already run `max_parallel` tasks. Fails running rows whose `expires_at` passed first, so a dead bridge
-   * never holds a slot forever.
+   * never holds a slot forever. Runs of a task also wait for their project to be active and to have room
+   * (`maxParallelTasks`), and go by project priority, then task priority, then age.
    */
   claimNext(args: { runtime: RuntimeKind; bridgeId: string; now: number; graceMs: number }): Promise<Run | null>;
   /** Finishes a running run claimed by `bridgeId`. Returns false when it is not that bridge's running run. */
@@ -35,6 +38,48 @@ export interface RunRepository {
   requestStop(id: string, now: number): Promise<boolean>;
   /** True while the conversation has a queued or running message. */
   conversationBusy(conversationId: string): Promise<boolean>;
+}
+
+export interface ProjectRepository {
+  list(filter: ProjectFilter): Promise<Project[]>;
+  get(id: string): Promise<Project | null>;
+  /** Throws DomainError("conflict") when the id is taken. */
+  insert(project: Project): Promise<void>;
+  update(project: Project): Promise<boolean>;
+  /** Throws DomainError("conflict") when the project has tasks. */
+  remove(id: string): Promise<boolean>;
+}
+
+/** A step and the run that does it. Always stored together. */
+export interface NextStep {
+  step: TaskStep;
+  run: Run;
+}
+
+/** Where a move leaves the task. */
+export type TaskState =
+  | { status: "working" }
+  | { status: "waiting"; question: string }
+  | { status: "done"; result: string }
+  | { status: "failed"; error: string };
+
+export interface TaskRepository {
+  insert(task: Task, first: NextStep): Promise<void>;
+  get(id: string): Promise<Task | null>;
+  list(filter: TaskFilter): Promise<Task[]>;
+  edit(args: Pick<Task, "id" | "title" | "labels" | "priority"> & { now: number }): Promise<void>;
+  steps(taskId: string): Promise<TaskStep[]>;
+  stepByRun(runId: string): Promise<TaskStep | null>;
+  /** Runs that are over while their step is still running. */
+  unsettled(limit: number): Promise<string[]>;
+  /** queued -> working, when a bridge picked up one of its runs. */
+  started(id: string, now: number): Promise<void>;
+  /** All or nothing: closes the step, sets the task's state and adds the next step. Does nothing unless the step is still running. */
+  advance(args: { stepId: string; close: "done" | "failed"; state: TaskState; next: NextStep | null; now: number }): Promise<void>;
+  /** A task that stopped goes back to queued with a new step. Returns false when it is no longer `from`. */
+  reopen(args: { id: string; from: Task["status"]; maxSeq: number; next: NextStep; now: number }): Promise<boolean>;
+  /** Cancels the task, its step and its queued run. Returns the run of that step, or null when the task was over already. */
+  cancel(id: string, now: number): Promise<{ runId: string | null } | null>;
 }
 
 export interface ConversationRepository {
