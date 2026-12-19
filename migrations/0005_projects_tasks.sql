@@ -54,5 +54,6 @@ CREATE INDEX task_steps_status ON task_steps (status);
 -- One step at a time per task.
 CREATE UNIQUE INDEX task_steps_active ON task_steps (task_id) WHERE status = 'running';
 
-ALTER TABLE runs ADD COLUMN task_id TEXT REFERENCES tasks(id);
+-- A run comes from a conversation or from a task, never both (neither = asked directly through the API).
+ALTER TABLE runs ADD COLUMN task_id TEXT REFERENCES tasks(id) CHECK (task_id IS NULL OR conversation_id IS NULL);
 CREATE INDEX runs_task ON runs (task_id);

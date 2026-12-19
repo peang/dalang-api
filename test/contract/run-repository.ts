@@ -11,7 +11,7 @@ import { sampleAgent } from "./agent-repository.ts";
 export const queued = (id: string, agentId: string, createdAt: number, conversationId: string | null = null): Run => ({
   id, agentId, prompt: "p", status: "queued", timeoutMs: 1_000, bridgeId: null, model: null, output: null, error: null,
   sessionId: null, tokens: null, costUsd: null, createdAt, startedAt: null, expiresAt: null, finishedAt: null,
-  conversationId, stopRequestedAt: null, taskId: null,
+  source: conversationId ? { type: "conversation", id: conversationId } : { type: "api", id: null }, stopRequestedAt: null,
 });
 
 export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>) {
@@ -79,7 +79,7 @@ export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>
       expect(await runs.conversationBusy("c")).toBe(false);
       await runs.insert(queued("2", "a", 2, "c"));
       expect((await runs.list({ conversationId: "c", limit: 10 })).map((r) => r.id)).toEqual(["2", "1"]);
-      expect(await runs.get("1")).toMatchObject({ conversationId: "c" });
+      expect(await runs.get("1")).toMatchObject({ source: { type: "conversation", id: "c" } });
       await conversations.setSession("c", "s1", 30);
       expect(await conversations.get("c")).toMatchObject({ sessionId: "s1", updatedAt: 30 });
       expect((await conversations.list({ agentId: "a", limit: 5 })).map((c) => c.id)).toEqual(["c"]);

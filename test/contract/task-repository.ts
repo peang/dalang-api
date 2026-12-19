@@ -11,7 +11,7 @@ import { queued } from "./run-repository.ts";
 
 const next = (seq: number, runId: string): NextStep => ({
   step: { id: `s-${runId}`, taskId: "t", seq, kind: "pm", agentId: "a", title: "x", uses: [], userInput: null, runId, status: "running", createdAt: seq, finishedAt: null },
-  run: { ...queued(runId, "a", seq), taskId: "t" },
+  run: { ...queued(runId, "a", seq), source: { type: "task", id: "t" } },
 });
 
 export function taskRepositoryContract(name: string, makeDb: () => Promise<SqlDb>) {
@@ -36,6 +36,15 @@ export function taskRepositoryContract(name: string, makeDb: () => Promise<SqlDb
       expect(await tasks.get("t")).toMatchObject({ labels: ["x"], priority: "low", status: "queued" });
       expect((await tasks.list({ label: "x", limit: 5 })).map((t) => t.id)).toEqual(["t"]);
       await expect(projects.remove("p")).rejects.toMatchObject({ code: "conflict" });
+    });
+
+    it("refuses a run that belongs to a conversation and a task at once", async () => {
+      const { db, runs } = await setup();
+      await db.run("INSERT INTO conversations (id, agent_id, title, created_at, updated_at) VALUES ('c', 'a', 'x', 1, 1)");
+      expect((await runs.get("r1"))?.source).toEqual({ type: "task", id: "t" });
+      await expect(db.run("UPDATE runs SET conversation_id = 'c' WHERE id = 'r1'")).rejects.toThrow(/CHECK/);
+      await runs.insert(queued("r9", "a", 9, "c"));
+      await expect(db.run("UPDATE runs SET task_id = 't' WHERE id = 'r9'")).rejects.toThrow(/CHECK/);
     });
 
     it("advances once, however often it is asked", async () => {

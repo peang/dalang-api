@@ -43,7 +43,7 @@ atau cookie login Google (buat dalang-web). `GET /health` publik.
 | DELETE | `/v1/agents/:id` | Hapus (ditolak kalau udah punya run; pause aja) |
 | POST | `/v1/runs` | Antriin tugas: `{ agentId, prompt, timeoutMinutes? }` |
 | GET | `/v1/runs?status=&agentId=&limit=` | List run, terbaru dulu |
-| GET | `/v1/runs/:id` | Satu run (hasil, token, biaya) |
+| GET | `/v1/runs/:id` | Satu run: hasil, token, biaya, dan `source` (`{ type: "conversation" \| "task" \| "api", id }`) |
 | POST | `/v1/runs/:id/cancel` | Batalin run yang masih antre |
 | POST | `/v1/runs/:id/stop` | Hentiin run: yang antre dibatalin, yang jalan diterusin ke bridge |
 | GET | `/v1/runs/:id/events?after=` | Progres live (server-sent events), lihat di bawah |

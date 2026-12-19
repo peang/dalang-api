@@ -34,7 +34,8 @@ export const runInsert = `INSERT INTO runs (${COLUMNS}) SELECT ${COLUMNS.split("
 export const runValues = (run: Run): SqlValue[] => [
   run.id, run.agentId, run.prompt, run.status, run.timeoutMs, run.bridgeId, run.model, run.output, run.error,
   run.sessionId, run.tokens ? JSON.stringify(run.tokens) : null, run.costUsd, run.createdAt, run.startedAt,
-  run.expiresAt, run.finishedAt, run.conversationId, run.stopRequestedAt, run.taskId,
+  run.expiresAt, run.finishedAt, run.source.type === "conversation" ? run.source.id : null, run.stopRequestedAt,
+  run.source.type === "task" ? run.source.id : null,
 ];
 
 const num = (v: number | null) => (v === null ? null : Number(v));
@@ -56,9 +57,8 @@ const toRun = (r: Row): Run => ({
   startedAt: num(r.started_at),
   expiresAt: num(r.expires_at),
   finishedAt: num(r.finished_at),
-  conversationId: r.conversation_id,
+  source: r.task_id ? { type: "task", id: r.task_id } : r.conversation_id ? { type: "conversation", id: r.conversation_id } : { type: "api", id: null },
   stopRequestedAt: num(r.stop_requested_at),
-  taskId: r.task_id,
 });
 
 export class SqlRunRepository implements RunRepository {
@@ -71,7 +71,7 @@ export class SqlRunRepository implements RunRepository {
     try {
       await this.db.run(runInsert, runValues(run));
     } catch (err) {
-      if (isUniqueViolation(err) && run.conversationId) throw new DomainError("conflict", "Pesan sebelumnya masih diproses");
+      if (isUniqueViolation(err) && run.source.type === "conversation") throw new DomainError("conflict", "Pesan sebelumnya masih diproses");
       throw err;
     }
   }

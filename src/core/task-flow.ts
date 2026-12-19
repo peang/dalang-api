@@ -133,7 +133,7 @@ export class TaskFlow {
       run: {
         id: runId, agentId: s.agentId, prompt: s.prompt, status: "queued", timeoutMs: s.timeoutMs, bridgeId: null, model: null, output: null,
         error: null, sessionId: null, tokens: null, costUsd: null, createdAt: now, startedAt: null, expiresAt: null, finishedAt: null,
-        conversationId: null, stopRequestedAt: null, taskId: task.id,
+        source: { type: "task", id: task.id }, stopRequestedAt: null,
       },
     };
   }

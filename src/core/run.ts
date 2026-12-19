@@ -24,6 +24,9 @@ export type RunFilter = z.output<typeof RunFilter>;
 
 export type Tokens = Record<string, number>;
 
+/** Why a run exists: a message in a conversation, one step of a task, or asked directly through the API. Never two of these. */
+export type RunSource = { type: "conversation" | "task"; id: string } | { type: "api"; id: null };
+
 export interface Run {
   id: string;
   agentId: string;
@@ -41,11 +44,8 @@ export interface Run {
   startedAt: number | null;
   expiresAt: number | null;
   finishedAt: number | null;
-  /** Set when the run is one message of a chat. */
-  conversationId: string | null;
+  source: RunSource;
   stopRequestedAt: number | null;
-  /** Set when the run is one step of a task. */
-  taskId: string | null;
 }
 
 /** Everything a runtime needs to run one task. Built by Dalang at claim time, so role/SOP/model changes apply to the next run without touching the runtime. */

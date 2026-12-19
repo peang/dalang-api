@@ -161,7 +161,7 @@ describe("tasks", () => {
     const other = await t.add();
     expect(await t.claim()).toBeNull(); // the folders are still in use until that run really ends
     await t.fail(c.run.id, "Dihentikan");
-    expect((await t.claim())?.run.taskId).toBe(other.id);
+    expect((await t.claim())?.run.source).toEqual({ type: "task", id: other.id });
     const v = await t.view(id);
     expect(v.task.status).toBe("cancelled");
     expect(v.steps.at(-1)).toMatchObject({ seq: 2, status: "cancelled" });
@@ -197,21 +197,21 @@ describe("tasks", () => {
     const other = await t.add({ title: "lain", projectId: "konten" });
 
     const first = await t.claim();
-    expect(first.run.taskId).toBe(c.id); // high priority first
+    expect(first.run.source).toEqual({ type: "task", id: c.id }); // high priority first
     const second = await t.claim();
-    expect(second.run.taskId).toBe(other.id); // another project is not held up
+    expect(second.run.source).toEqual({ type: "task", id: other.id }); // another project is not held up
     expect(await t.claim()).toBeNull();
 
     await t.report(first.run.id, decide({ action: "step", agentId: "be", title: "x", instructions: "x" }));
     const work = await t.claim();
-    expect(work.run.taskId).toBe(c.id); // C keeps its place between steps
+    expect(work.run.source).toEqual({ type: "task", id: c.id }); // C keeps its place between steps
     await t.report(work.run.id, "ok");
     await t.turn("pm", decide({ action: "ask", question: "?" })); // waiting gives the place away
     await t.call("PATCH", "/v1/projects/jusus", { status: "paused" });
     expect(await t.claim()).toBeNull();
     await t.call("PATCH", "/v1/projects/jusus", { status: "active", maxParallelTasks: 2 });
-    expect((await t.claim()).run.taskId).toBe(a.id);
-    expect((await t.claim()).run.taskId).toBe(b.id);
+    expect((await t.claim()).run.source).toEqual({ type: "task", id: a.id });
+    expect((await t.claim()).run.source).toEqual({ type: "task", id: b.id });
   });
 
   it("stops and asks after 30 steps without an answer from the user", async () => {

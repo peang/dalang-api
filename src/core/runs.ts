@@ -2,7 +2,7 @@ import { RuntimeKind } from "./agent.ts";
 import { DomainError } from "./errors.ts";
 import type { AgentRepository, Clock, ConversationRepository, Hub, Ids, RunRepository, TaskRepository } from "./ports.ts";
 import { buildSystemPrompt } from "./prompt.ts";
-import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSpec } from "./run.ts";
+import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSource, type RunSpec } from "./run.ts";
 import type { TaskFlow } from "./task-flow.ts";
 import { parse } from "./validate.ts";
 
@@ -28,8 +28,8 @@ export class RunService {
     this.hub = deps.hub;
   }
 
-  /** Queues a task. `conversationId` is set by ConversationService for chat messages, never by the client. */
-  async create(input: unknown, conversationId: string | null = null): Promise<Run> {
+  /** Queues a task. `source` is set by ConversationService for chat messages, never by the client. */
+  async create(input: unknown, source: RunSource = { type: "api", id: null }): Promise<Run> {
     const data = parse(NewRun, input);
     if (!(await this.agents.get(data.agentId))) throw new DomainError("invalid", `Agent "${data.agentId}" gak ada`);
     const run: Run = {
@@ -49,9 +49,8 @@ export class RunService {
       startedAt: null,
       expiresAt: null,
       finishedAt: null,
-      conversationId,
+      source,
       stopRequestedAt: null,
-      taskId: null,
     };
     await this.runs.insert(run);
     // Best effort: a bridge that misses the push still finds the run on its next poll.
@@ -110,7 +109,9 @@ export class RunService {
     await this.flow.sweep();
     const run = await this.runs.claimNext({ runtime, bridgeId: req.bridgeId, now: this.clock.now(), graceMs: RUN_GRACE_MS });
     if (!run) return null;
-    if (run.taskId) await this.tasks.started(run.taskId, this.clock.now());
+    const conversationId = run.source.type === "conversation" ? run.source.id : null;
+    const taskId = run.source.type === "task" ? run.source.id : null;
+    if (taskId) await this.tasks.started(taskId, this.clock.now());
     const agent = await this.agents.get(run.agentId);
     if (!agent) throw new DomainError("not_found", `Agent "${run.agentId}" gak ada`);
     const spec: RunSpec = {
@@ -120,9 +121,9 @@ export class RunService {
       systemPrompt: buildSystemPrompt(agent),
       prompt: run.prompt,
       timeoutMs: run.timeoutMs,
-      conversationId: run.conversationId,
-      taskId: run.taskId,
-      sessionKey: run.conversationId ? `dalang-conv-${run.conversationId}` : `dalang-run-${run.id}`,
+      conversationId,
+      taskId,
+      sessionKey: conversationId ? `dalang-conv-${conversationId}` : `dalang-run-${run.id}`,
     };
     return { run, spec };
   }
@@ -134,9 +135,9 @@ export class RunService {
       throw new DomainError("conflict", `Run "${id}" bukan lagi jalan di bridge ini`);
     }
     const run = await this.get(id);
-    if (run.conversationId) {
-      if (outcome.sessionId) await this.conversations.setSession(run.conversationId, outcome.sessionId, this.clock.now());
-      else await this.conversations.touch(run.conversationId, this.clock.now());
+    if (run.source.type === "conversation") {
+      if (outcome.sessionId) await this.conversations.setSession(run.source.id, outcome.sessionId, this.clock.now());
+      else await this.conversations.touch(run.source.id, this.clock.now());
     }
     // A slot just freed up, and a task may have a next step: queued runs may start now.
     await this.over(id);
