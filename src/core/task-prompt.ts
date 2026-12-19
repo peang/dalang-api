@@ -1,3 +1,4 @@
+import { ACTION_KINDS, ACTION_LABEL, type Approval, type ApprovalSetting, type ApprovalStatus } from "./approval.ts";
 import type { Agent } from "./agent.ts";
 import type { Project } from "./project.ts";
 import type { Task, TaskStepView } from "./task.ts";
@@ -8,10 +9,14 @@ const MAX_PROMPT = 100_000;
 
 const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max)}\n[...dipotong, aslinya ${s.length} karakter]`);
 
+const kinds = (p: Project, setting: ApprovalSetting) => ACTION_KINDS.filter((k) => p.approvals[k] === setting).map((k) => ACTION_LABEL[k]).join("; ");
+
 function projectPart(p: Project, { folders, readFolders }: Task): string {
   const parts = [`# Project: ${p.name}`, `Tujuan: ${p.goal}`];
   if (folders.length) parts.push(`Folder kerja: ${folders.join(", ")}`);
   if (readFolders.length) parts.push(`Folder yang cuma boleh dibaca: ${readFolders.join(", ")}`);
+  if (kinds(p, "ask")) parts.push(`Otomatis ditahan sampai user setuju: ${kinds(p, "ask")}. User ditanya sendiri pas aksinya dicoba, jadi langsung kerjain, jangan minta izin duluan`);
+  if (kinds(p, "deny")) parts.push(`Dilarang di project ini: ${kinds(p, "deny")}`);
   if (p.rules.trim()) parts.push(`## Aturan project\n${p.rules.trim()}`);
   return parts.join("\n\n");
 }
@@ -33,14 +38,30 @@ function history(steps: TaskStepView[]): string {
   return lines.length ? `# Yang udah terjadi\n\n${lines.join("\n\n")}` : "# Yang udah terjadi\n\nBelum ada langkah.";
 }
 
+const ANSWER: Record<ApprovalStatus, string> = {
+  pending: "masih ditahan, user belum jawab",
+  approved: "DISETUJUI dan belum dijalanin. Kasih langkah buat ngejalanin persis aksi itu. Isinya otomatis dikirim ke agent-nya",
+  rejected: "DITOLAK. Jangan dicoba lagi kecuali user minta",
+  used: "udah dijalanin",
+  cancelled: "gak berlaku lagi",
+};
+
+/** Newest first from the repository, shown oldest first. */
+function approvalPart(approvals: Approval[]): string {
+  if (!approvals.length) return "";
+  const line = (a: Approval) => `- ${a.title} (${ACTION_LABEL[a.kind]}): ${ANSWER[a.status]}${a.reason ? `. Kata user: ${a.reason}` : ""}`;
+  return `# Persetujuan\n\n${approvals.toReversed().map(line).join("\n")}`;
+}
+
 /**
  * One PM turn. Holds everything the PM needs to decide, so a turn works on any runtime and after any restart:
  * nothing depends on what an agent remembers.
  */
-export function pmPrompt(args: { project: Project; task: Task; steps: TaskStepView[]; agents: Agent[]; userInput?: string | null; problem?: string | null }): string {
-  const { project, task, steps, agents, userInput, problem } = args;
+export function pmPrompt(args: { project: Project; task: Task; steps: TaskStepView[]; agents: Agent[]; approvals: Approval[]; userInput?: string | null; problem?: string | null }): string {
+  const { project, task, steps, agents, approvals, userInput, problem } = args;
   const team = agents.map((a) => `- ${a.id}: ${a.name}, ${a.role}`).join("\n");
   const tail = [
+    ...(approvals.length ? [approvalPart(approvals)] : []),
     ...(userInput ? [`# Pesan terbaru dari user\n\n${userInput}`] : []),
     ...(problem ? [`# Jawaban lu sebelumnya gak kebaca\n\n${problem}. Ulangi keputusannya dengan format yang bener.`] : []),
     `# Giliran lu sebagai PM
@@ -69,13 +90,16 @@ Tutup jawaban lu dengan tepat satu blok ini, pilih salah satu:
 }
 
 /** One step of work for an agent: the project, its instructions, and the results it was given. */
-export function workPrompt(args: { project: Project; task: Task; title: string; instructions: string; given: TaskStepView[] }): string {
-  const { project, task, title, instructions, given } = args;
+export function workPrompt(args: { project: Project; task: Task; title: string; instructions: string; given: TaskStepView[]; approved: Approval[] }): string {
+  const { project, task, title, instructions, given, approved } = args;
   const each = given.length ? Math.min(FRESH, Math.floor(40_000 / given.length)) : 0;
   return [
     projectPart(project, task),
     `# Langkah lu: ${title}\n\nBagian dari tugas "${task.title}".\n\n${instructions}`,
     ...(given.length ? [`# Hasil langkah sebelumnya\n\n${given.map((s) => `## Langkah ${s.seq}: ${s.title}\n${clip(outcome(s), each)}`).join("\n\n")}`] : []),
+    ...(approved.length
+      ? [`# Aksi yang udah disetujui\n\nMasing-masing boleh dijalanin sekali dan harus persis sama. Beda sedikit aja bakal ditahan lagi.\n\n${approved.map((a) => `## ${a.title}\n${clip(a.content, Math.min(FRESH, Math.floor(40_000 / approved.length)))}`).join("\n\n")}`]
+      : []),
     "# Penutup\n\nJawaban lu diterusin ke PM dan mungkin ke agent lain. Tulis apa yang jadi, di file mana, cara ngeceknya, dan apa yang belum beres. Kalau gagal atau gak yakin, bilang terus terang.",
   ].join("\n\n");
 }

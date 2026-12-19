@@ -1,5 +1,7 @@
 export * from "./agent.ts";
 export * from "./agents.ts";
+export * from "./approval.ts";
+export * from "./approvals.ts";
 export * from "./config.ts";
 export * from "./errors.ts";
 export * from "./ports.ts";

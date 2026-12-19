@@ -1,5 +1,5 @@
 import { DomainError } from "./errors.ts";
-import type { Clock, Hub, Ids, ProjectRepository, TaskRepository } from "./ports.ts";
+import type { ApprovalRepository, Clock, Hub, Ids, ProjectRepository, TaskRepository } from "./ports.ts";
 import type { RunService } from "./runs.ts";
 import { firstMaxSeq, type TaskFlow } from "./task-flow.ts";
 import { NewTask, TaskFilter, TaskPatch, TaskReply, type Task, type TaskStepView } from "./task.ts";
@@ -9,15 +9,17 @@ import { parse } from "./validate.ts";
 export class TaskService {
   private readonly tasks: TaskRepository;
   private readonly projects: ProjectRepository;
+  private readonly approvals: ApprovalRepository;
   private readonly flow: TaskFlow;
   private readonly runs: RunService;
   private readonly clock: Clock;
   private readonly ids: Ids;
   private readonly hub: Hub;
 
-  constructor(deps: { tasks: TaskRepository; projects: ProjectRepository; flow: TaskFlow; runs: RunService; clock: Clock; ids: Ids; hub: Hub }) {
+  constructor(deps: { tasks: TaskRepository; projects: ProjectRepository; approvals: ApprovalRepository; flow: TaskFlow; runs: RunService; clock: Clock; ids: Ids; hub: Hub }) {
     this.tasks = deps.tasks;
     this.projects = deps.projects;
+    this.approvals = deps.approvals;
     this.flow = deps.flow;
     this.runs = deps.runs;
     this.clock = deps.clock;
@@ -73,6 +75,7 @@ export class TaskService {
     const { text } = parse(TaskReply, input);
     const task = await this.get(id);
     if (task.status === "queued" || task.status === "working") throw new DomainError("conflict", "Tugasnya lagi dikerjain. Tunggu PM nanya, atau batalin dulu");
+    if (await this.approvals.pending(id)) throw new DomainError("conflict", "Ada persetujuan yang belum dijawab. Jawab itu dulu");
     const steps = await this.flow.steps(id);
     const next = await this.flow.pmTurn(task, steps, { userInput: text });
     const ok = await this.tasks.reopen({ id, from: task.status, maxSeq: firstMaxSeq(steps.at(-1)?.seq ?? 0), next, now: this.clock.now() });

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { importBridgeKey, signBridge } from "../src/core/auth/bridge-signature.ts";
 import { migrate, openSqlite, sqliteDb } from "../src/adapters/node/sqlite.ts";
 import { SqlAgentRepository } from "../src/adapters/sql/agents.ts";
+import { SqlApprovalRepository } from "../src/adapters/sql/approvals.ts";
 import { SqlBridgeRepository } from "../src/adapters/sql/bridges.ts";
 import { SqlConversationRepository } from "../src/adapters/sql/conversations.ts";
 import { SqlRunEventRepository } from "../src/adapters/sql/run-events.ts";
@@ -62,6 +63,7 @@ export function testApp(config: Partial<Config> = {}, opts: { fetch?: (input: st
     conversations: new SqlConversationRepository(sql),
     projects: new SqlProjectRepository(sql),
     tasks: new SqlTaskRepository(sql),
+    approvals: new SqlApprovalRepository(sql),
     bridges,
     clock,
     ids: { newId: () => `run-${++n}` },

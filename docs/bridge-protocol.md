@@ -42,6 +42,7 @@ diabaikan, jadi frame baru (misalnya chat) bisa ditambah tanpa mutusin bridge la
 |---|---|---|---|
 | POST | `/v1/bridge/claim` | `{"runtime":"hermes","bridgeId","taskSlots"?,"busyProfiles"?}` | `200 {run, spec}` atau `204` kalau gak ada tugas |
 | POST | `/v1/bridge/runs/:id/complete` | `{"ok","output","error","sessionId","tokens":{},"costUsd"}` | `200 {run}`, `409` kalau bukan run bridge ini |
+| POST | `/v1/bridge/runs/:id/actions` | `{"kind","title","content"}` | `200 {decision, approvalId, message}`, `409` kalau bukan run bridge ini |
 | POST | `/v1/bridge/heartbeat` | `{"runtimes","running","concurrency","version","startedAt","folders"?}` | `204`. Pas bridge nyala, lalu tiap 60 detik |
 
 `spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, workOrder, sessionKey}`.
@@ -50,6 +51,12 @@ diabaikan, jadi frame baru (misalnya chat) bisa ditambah tanpa mutusin bridge la
 bukan path. Bridge yang tau lokasi aslinya, nolak nama yang gak dikenal, dan jalanin langkahnya di container sendiri yang cuma
 dapat folder itu; `readFolders` dipasang baca-saja. `taskSlots` = sisa tempat container di mesin itu; `0` atau gak diisi = gak dikasih langkah tugas.
 `busyProfiles` = profile yang container-nya lagi kepakai.
+
+**Aksi berisiko.** Sebelum ngelepas aksi keluar uang (`money`), posting (`publish`), rilis (`release`), ubah harga (`price`), atau
+hapus data (`delete`), bridge nanya dulu. `title` = satu baris buat user (maks 300 karakter). `content` = isi lengkap aksinya (maks 100.000
+karakter), **tanpa key**; isi yang besar diganti hash-nya. Dua-duanya harus sama persis kalau aksinya sama, jadi jangan masukin
+waktu atau id acak. `decision`: `allow` = jalanin sekarang, sekali; `wait` = user lagi ditanya; `deny` = dilarang. Selain `allow`, aksinya
+gak boleh keluar, dan `message` diterusin ke agent. Kalau Dalang gak jawab, anggap `deny`.
 
 - `sessionKey` sama buat semua pesan di satu obrolan (`dalang-conv-<id>`), dan unik buat tugas biasa
   (`dalang-run-<id>`). Bridge pakai ini sebagai id sesi runtime, jadi konteks obrolan nyambung.
