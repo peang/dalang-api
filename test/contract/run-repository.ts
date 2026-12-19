@@ -5,13 +5,15 @@ import { SqlAgentRepository } from "../../src/adapters/sql/agents.ts";
 import { SqlConversationRepository } from "../../src/adapters/sql/conversations.ts";
 import { SqlRunEventRepository } from "../../src/adapters/sql/run-events.ts";
 import { SqlRunRepository } from "../../src/adapters/sql/runs.ts";
+import { SqlProjectRepository } from "../../src/adapters/sql/projects.ts";
+import { SqlTaskRepository } from "../../src/adapters/sql/tasks.ts";
 import type { Run } from "../../src/core/run.ts";
 import { sampleAgent } from "./agent-repository.ts";
 
 const queued = (id: string, agentId: string, createdAt: number, conversationId: string | null = null): Run => ({
   id, agentId, prompt: "p", status: "queued", timeoutMs: 1_000, bridgeId: null, model: null, output: null, error: null,
   sessionId: null, tokens: null, costUsd: null, createdAt, startedAt: null, expiresAt: null, finishedAt: null,
-  conversationId, stopRequestedAt: null,
+  conversationId, stopRequestedAt: null, taskId: null,
 });
 
 export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>) {
@@ -101,6 +103,34 @@ export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>
       expect((await runs.get("1"))?.status).toBe("cancelled"); // stopped by the user, not an error
       expect(await events.append("1", "r1", [ev(4, "late")], 21)).toEqual([]); // finished
       expect(await runs.requestStop("1", 22)).toBe(false);
+    });
+
+    it("starts project tasks only while the project is active, one per project, high priority first", async () => {
+      const db = await makeDb();
+      await new SqlAgentRepository(db).insert(sampleAgent({ id: "a", name: "A", maxParallel: 5 }));
+      const projects = new SqlProjectRepository(db);
+      const tasks = new SqlTaskRepository(db);
+      const runs = new SqlRunRepository(db);
+      const project = (id: string, status: "active" | "paused", priority: "high" | "normal") =>
+        projects.insert({ id, name: id, goal: "", rules: "", pmAgentId: "a", status, priority, budgetMonthlyUsd: null, createdAt: 1, updatedAt: 1 });
+      await project("p1", "active", "normal");
+      await project("p2", "active", "high");
+      await project("p3", "paused", "high");
+      const task = (id: string, projectId: string) =>
+        tasks.insert({ id, projectId, parentId: null, title: id, brief: "", labels: [], assigneeId: "a", status: "queued", result: null,
+          error: null, note: null, rounds: 0, createdBy: "irvan", createdAt: 1, updatedAt: 1, finishedAt: null }, []);
+      for (const [id, p] of [["t1", "p1"], ["t2", "p1"], ["t3", "p2"], ["t4", "p3"]]) {
+        await task(id!, p!);
+        await runs.insert({ ...queued(`r-${id}`, "a", Number(id!.slice(1))), taskId: id! });
+      }
+      await runs.insert(queued("chat", "a", 9));
+      expect((await claim(runs))?.id).toBe("r-t3"); // high priority
+      expect((await claim(runs))?.id).toBe("r-t1");
+      expect((await claim(runs))?.id).toBe("chat"); // t2 waits for t1, t4's project is paused
+      expect(await claim(runs)).toBeNull();
+      await expect(runs.insert({ ...queued("again", "a", 10), taskId: "t1" })).rejects.toMatchObject({ code: "conflict" });
+      expect((await tasks.dependents("t1"))).toEqual([]);
+      expect((await runs.list({ taskId: "t3", limit: 5 })).map((r) => r.id)).toEqual(["r-t3"]);
     });
 
     it("refuses to delete an agent with runs", async () => {

@@ -18,7 +18,7 @@ afterAll(() => proxy?.dispose());
 
 async function freshDb(): Promise<D1Database> {
   const db = proxy.env.DB;
-  for (const t of ["run_events", "bridges", "runs", "conversations"]) await db.prepare(`DROP TABLE IF EXISTS ${t}`).run();
+  for (const t of ["run_events", "bridges", "runs", "task_deps", "tasks", "projects", "conversations"]) await db.prepare(`DROP TABLE IF EXISTS ${t}`).run();
   await db.prepare("DROP TABLE IF EXISTS agents").run();
   for (const f of readdirSync(migrations).filter((n) => n.endsWith(".sql")).sort()) {
     // D1's exec() takes one statement per line, so strip comments and fold each statement onto one line.

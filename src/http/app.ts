@@ -12,8 +12,13 @@ import type {
   ConversationRepository,
   Hub,
   Ids,
+  ProjectRepository,
   RunRepository,
+  TaskRepository,
 } from "../core/ports.ts";
+import { ProjectService } from "../core/projects.ts";
+import { TaskService } from "../core/tasks.ts";
+import { projectRoutes, taskRoutes } from "./routes/projects.ts";
 import { ConversationService } from "../core/conversations.ts";
 import { BridgeService } from "../core/bridges.ts";
 import { RunService } from "../core/runs.ts";
@@ -33,6 +38,8 @@ export interface AppDeps {
   agents: AgentRepository;
   runs: RunRepository;
   conversations: ConversationRepository;
+  projects: ProjectRepository;
+  tasks: TaskRepository;
   bridges: BridgeRepository;
   clock: Clock;
   ids: Ids;
@@ -54,6 +61,16 @@ export function createApp(deps: AppDeps) {
   });
   const conversations = new ConversationService({
     repo: deps.conversations,
+    agents: deps.agents,
+    runs: deps.runs,
+    runService: runs,
+    clock: deps.clock,
+    ids: deps.ids,
+  });
+  const projects = new ProjectService({ repo: deps.projects, agents: deps.agents, clock: deps.clock, notifier: deps.hub });
+  const tasks = new TaskService({
+    repo: deps.tasks,
+    projects: deps.projects,
     agents: deps.agents,
     runs: deps.runs,
     runService: runs,
@@ -90,6 +107,8 @@ export function createApp(deps: AppDeps) {
   admin.route("/agents", agentRoutes(agents));
   admin.route("/runs", runRoutes(runs));
   admin.route("/conversations", conversationRoutes(conversations));
+  admin.route("/projects", projectRoutes(projects, tasks));
+  admin.route("/tasks", taskRoutes(tasks));
   admin.get("/bridges", async (c) => c.json({ bridges: await bridges.list() }));
 
   const bridge = new Hono();

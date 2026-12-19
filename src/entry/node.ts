@@ -9,6 +9,8 @@ import { migrate, openSqlite, sqliteDb } from "../adapters/node/sqlite.ts";
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
 import { SqlBridgeRepository } from "../adapters/sql/bridges.ts";
 import { SqlConversationRepository } from "../adapters/sql/conversations.ts";
+import { SqlProjectRepository } from "../adapters/sql/projects.ts";
+import { SqlTaskRepository } from "../adapters/sql/tasks.ts";
 import { SqlRunEventRepository } from "../adapters/sql/run-events.ts";
 import { SqlRunRepository } from "../adapters/sql/runs.ts";
 import { BridgeService } from "../core/bridges.ts";
@@ -44,6 +46,8 @@ const app = createApp({
   agents: new SqlAgentRepository(sql),
   runs,
   conversations: new SqlConversationRepository(sql),
+    projects: new SqlProjectRepository(sql),
+    tasks: new SqlTaskRepository(sql),
   bridges,
   clock: systemClock,
   ids: randomIds,

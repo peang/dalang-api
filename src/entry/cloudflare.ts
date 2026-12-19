@@ -4,6 +4,8 @@ import { DalangHub, hubConnect, hubPort } from "../adapters/cloudflare/hub-do.ts
 import { SqlAgentRepository } from "../adapters/sql/agents.ts";
 import { SqlBridgeRepository } from "../adapters/sql/bridges.ts";
 import { SqlConversationRepository } from "../adapters/sql/conversations.ts";
+import { SqlProjectRepository } from "../adapters/sql/projects.ts";
+import { SqlTaskRepository } from "../adapters/sql/tasks.ts";
 import { SqlRunRepository } from "../adapters/sql/runs.ts";
 import { loadConfig } from "../core/config.ts";
 import { randomIds, systemClock } from "../core/ports.ts";
@@ -34,6 +36,8 @@ export default {
           agents: new SqlAgentRepository(db),
           runs: new SqlRunRepository(db),
           conversations: new SqlConversationRepository(db),
+    projects: new SqlProjectRepository(db),
+    tasks: new SqlTaskRepository(db),
           bridges: new SqlBridgeRepository(db),
           clock: systemClock,
           ids: randomIds,

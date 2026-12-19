@@ -49,6 +49,16 @@ atau cookie login Google (buat dalang-web). `GET /health` publik.
 | POST | `/v1/conversations` | Obrolan baru: `{ agentId, title? }` |
 | GET | `/v1/conversations/:id` | Obrolan + pesan-pesannya (tiap pesan = satu run: `prompt` dan `output`) |
 | POST | `/v1/conversations/:id/messages` | Kirim pesan: `{ text }`, balikin run-nya. Satu pesan sekali jalan (409 kalau masih proses) |
+| GET | `/v1/projects` | List project (yang jalan dulu, lalu prioritas) |
+| POST | `/v1/projects` | Tambah: `{ id, name, pmAgentId, goal?, rules?, status?, priority?, budgetMonthlyUsd? }` |
+| GET / PATCH | `/v1/projects/:id` | Satu project / ubah sebagian field |
+| GET | `/v1/projects/:id/tasks?status=&parentId=` | Tugas project itu (`parentId=none` = tugas utama aja) |
+| POST | `/v1/projects/:id/tasks` | Tugas baru: `{ title, brief?, labels?, assigneeId?, dependsOn? }`. Tanpa `assigneeId` masuk ke PM |
+| GET | `/v1/tasks?projectId=&status=&parentId=` | List tugas |
+| GET | `/v1/tasks/:id` | Tugas + langkah yang dia tunggu + subtugas + run-nya |
+| PATCH | `/v1/tasks/:id` | Ubah judul, brief, label, atau agent, selama belum mulai |
+| POST | `/v1/tasks/:id/cancel` | Batalin tugas dan semua subtugasnya; yang lagi jalan dihentiin |
+| POST | `/v1/tasks/:id/retry` | Ulang tugas yang gagal atau batal |
 
 Bridge (Mac mini) gak pakai token: dia tanda tangan pakai Ed25519, lihat [docs/bridge-protocol.md](docs/bridge-protocol.md).
 Admin bisa lihat `GET /v1/bridges`: bridge mana yang online, berapa tugas yang lagi jalan, kapan terakhir ngabarin.
@@ -56,6 +66,29 @@ Admin bisa lihat `GET /v1/bridges`: bridge mana yang online, berapa tugas yang l
 Aturan antrian: tugas paling lama duluan, agent `paused` dilewatin, dan satu agent gak pernah jalan lebih dari
 `maxParallel` sekaligus. Role, SOP, dan model diambil dari org chart pas tugas diklaim, jadi perubahan langsung
 kepake di tugas berikutnya tanpa restart Hermes. Run yang bridge-nya diam lewat timeout + 5 menit ditandai gagal.
+
+### Project dan tugas
+
+Status project: `idea` (Ide), `active` (Jalan), `paused` (Tunda), `done` (Selesai). Prioritas: `high`, `normal`,
+`low`. Status tugas: `queued` (Antre), `running` (Dikerjain), `waiting` (Nunggu lu, dipakai tahap persetujuan),
+`done`, `failed`, `cancelled`. Kode API pakai bahasa Inggris, label di layar bahasa Indonesia.
+
+Aturan jalannya:
+- Tugas cuma jalan kalau project-nya `active`. Project ditunda: yang lagi jalan diselesaiin, yang antre ditahan.
+- Satu project satu tugas jalan sekaligus (mereka kerja di folder yang sama). Project beda bisa barengan, yang
+  prioritasnya tinggi duluan.
+- Tugas masuk ke PM project. PM boleh ngerjain sendiri, atau nutup jawabannya dengan blok ` ```dalang ` berisi
+  subtugas (`ref, title, brief, assignee, labels, after`). Dalang bikin subtugasnya, jalanin sesuai urutan `after`,
+  dan ngasih hasil langkah sebelumnya ke langkah berikutnya. Setelah semua subtugas selesai (atau gak bisa jalan
+  karena langkah yang ditunggu gagal), PM dibangunin lagi dengan semua hasilnya: dia bisa bikin langkah tambahan
+  atau nutup tugas dengan hasil akhir. Subtugas yang masih ketahan dibatalin pas tugas ditutup.
+- Blok yang gak valid (JSON rusak, agent gak ada) dibalikin ke PM sebagai catatan di putaran berikutnya.
+- Maks 10 putaran per tugas, biar PM gak muter terus. `retry` ngereset hitungannya.
+- Satu tugas = satu sesi Hermes (`dalang-task-<id>`), jadi PM inget rencananya waktu ngecek hasil.
+- Tujuan dan aturan project ditambahin ke system prompt tiap run, diambil pas run diklaim.
+
+Blok rencana sengaja teks biasa di jawaban agent, bukan panggilan API: agent gak butuh key ke Dalang, dan
+caranya sama buat runtime apa pun.
 
 ### Chat dan streaming
 

@@ -61,7 +61,7 @@ export class ConversationService {
     const c = await this.get(id);
     const msg = parse(NewMessage, input);
     if (await this.runs.conversationBusy(id)) throw new DomainError("conflict", "Pesan sebelumnya masih diproses");
-    const run = await this.runService.create({ agentId: c.agentId, prompt: msg.text, timeoutMinutes: msg.timeoutMinutes }, id);
+    const run = await this.runService.create({ agentId: c.agentId, prompt: msg.text, timeoutMinutes: msg.timeoutMinutes }, { conversationId: id });
     await this.repo.touch(id, this.clock.now());
     return run;
   }

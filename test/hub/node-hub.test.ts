@@ -10,6 +10,8 @@ import { migrate, openSqlite, sqliteDb } from "../../src/adapters/node/sqlite.ts
 import { SqlAgentRepository } from "../../src/adapters/sql/agents.ts";
 import { SqlBridgeRepository } from "../../src/adapters/sql/bridges.ts";
 import { SqlConversationRepository } from "../../src/adapters/sql/conversations.ts";
+import { SqlProjectRepository } from "../../src/adapters/sql/projects.ts";
+import { SqlTaskRepository } from "../../src/adapters/sql/tasks.ts";
 import { SqlRunEventRepository } from "../../src/adapters/sql/run-events.ts";
 import { SqlRunRepository } from "../../src/adapters/sql/runs.ts";
 import { BridgeService } from "../../src/core/bridges.ts";
@@ -42,6 +44,8 @@ async function start() {
     agents: new SqlAgentRepository(sql),
     runs,
     conversations: new SqlConversationRepository(sql),
+    projects: new SqlProjectRepository(sql),
+    tasks: new SqlTaskRepository(sql),
     bridges,
     clock: systemClock,
     ids: { newId: () => crypto.randomUUID() },

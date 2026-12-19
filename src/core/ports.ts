@@ -5,6 +5,8 @@ import type { Run, RunFilter, RunOutcome, RunSpec } from "./run.ts";
 import type { BridgeState } from "./bridge.ts";
 import type { Conversation, ConversationFilter } from "./conversation.ts";
 import type { RunEvent, RunEventIn } from "./event.ts";
+import type { Project } from "./project.ts";
+import type { Task, TaskFilter } from "./task.ts";
 
 export interface AgentRepository {
   list(): Promise<Agent[]>;
@@ -22,10 +24,13 @@ export interface RunRepository {
   get(id: string): Promise<Run | null>;
   list(filter: RunFilter): Promise<Run[]>;
   /**
-   * Atomically moves the oldest queued run of an active agent on `runtime` to running, skipping agents that
-   * already run `max_parallel` tasks. Fails running rows whose `expires_at` passed first, so a dead bridge
+   * Atomically moves the next queued run of an active agent on `runtime` to running, skipping agents that
+   * already run `max_parallel` tasks. A project task only starts while its project is active and no other task of
+   * that project is running; higher-priority projects go first, then oldest. Fails running rows whose `expires_at` passed first, so a dead bridge
    * never holds a slot forever.
    */
+  /** Fails running rows whose `expires_at` passed (their bridge went silent). Returns them. */
+  expireStale(now: number): Promise<Run[]>;
   claimNext(args: { runtime: RuntimeKind; bridgeId: string; now: number; graceMs: number }): Promise<Run | null>;
   /** Finishes a running run claimed by `bridgeId`. Returns false when it is not that bridge's running run. */
   finish(args: { id: string; bridgeId: string; outcome: RunOutcome; now: number }): Promise<boolean>;
@@ -35,6 +40,27 @@ export interface RunRepository {
   requestStop(id: string, now: number): Promise<boolean>;
   /** True while the conversation has a queued or running message. */
   conversationBusy(conversationId: string): Promise<boolean>;
+}
+
+export interface ProjectRepository {
+  /** Throws DomainError("conflict") when the id is taken. */
+  insert(p: Project): Promise<void>;
+  get(id: string): Promise<Project | null>;
+  list(): Promise<Project[]>;
+  update(p: Project): Promise<void>;
+}
+
+export interface TaskRepository {
+  insert(task: Task, dependsOn: string[]): Promise<void>;
+  get(id: string): Promise<Task | null>;
+  list(filter: TaskFilter): Promise<Task[]>;
+  /** Writes every field but id, project and parent. */
+  update(task: Task): Promise<void>;
+  /** Tasks this one waits on. */
+  dependsOn(id: string): Promise<Task[]>;
+  /** Tasks waiting on this one. */
+  dependents(id: string): Promise<Task[]>;
+  children(id: string): Promise<Task[]>;
 }
 
 export interface ConversationRepository {
