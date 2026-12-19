@@ -92,7 +92,7 @@ export class SqlRunRepository implements RunRepository {
     return (await this.db.all<Row>(sql, [...params, filter.limit])).map(toRun);
   }
 
-  async claimNext({ runtime, bridgeId, now, graceMs }: { runtime: RuntimeKind; bridgeId: string; now: number; graceMs: number }): Promise<Run | null> {
+  async claimNext({ runtime, bridgeId, tasks, busyProfiles, now, graceMs }: { runtime: RuntimeKind; bridgeId: string; tasks: boolean; busyProfiles: string[]; now: number; graceMs: number }): Promise<Run | null> {
     await this.db.run(
       `UPDATE runs SET status = 'failed', error = 'Bridge gak ngabarin sampai batas waktu', finished_at = ?
        WHERE status = 'running' AND expires_at < ?`,
@@ -109,15 +109,19 @@ export class SqlRunRepository implements RunRepository {
            LEFT JOIN projects p ON p.id = t.project_id
           WHERE r.status = 'queued' AND a.runtime = ? AND a.status = 'active'
             AND (SELECT COUNT(*) FROM runs x WHERE x.agent_id = r.agent_id AND x.status = 'running') < a.max_parallel
-            -- A task keeps its place in the project until it stops, so two tasks never mix in the same folders.
-            AND (t.id IS NULL OR (p.status = 'active' AND (
-                  SELECT COUNT(*) FROM tasks x WHERE x.project_id = t.project_id AND x.id <> t.id
+            -- A task keeps its folders until it stops, so two tasks never mix in one. "a" also covers "a/b".
+            AND (t.id IS NULL OR (? = 1 AND p.status = 'active'
+                  AND a.profile NOT IN (SELECT value FROM json_each(?)) AND NOT EXISTS (
+                  SELECT 1 FROM tasks x, json_each(x.folders) theirs, json_each(t.folders) mine
+                   WHERE x.id <> t.id
                      AND (x.status = 'working' OR EXISTS (SELECT 1 FROM runs y WHERE y.task_id = x.id AND y.status = 'running'))
-                ) < p.max_parallel_tasks))
+                     AND (theirs.value = mine.value
+                       OR substr(theirs.value, 1, length(mine.value) + 1) = mine.value || '/'
+                       OR substr(mine.value, 1, length(theirs.value) + 1) = theirs.value || '/'))))
           ORDER BY COALESCE(p.priority, 1), COALESCE(t.priority, 1), r.created_at, r.id
           LIMIT 1)
        RETURNING ${COLUMNS}`,
-      [bridgeId, now, now, graceMs, runtime],
+      [bridgeId, now, now, graceMs, runtime, tasks ? 1 : 0, JSON.stringify(busyProfiles)],
     );
     return row ? toRun(row) : null;
   }

@@ -12,12 +12,11 @@ interface Row {
   folders: string;
   status: string;
   priority: number;
-  max_parallel_tasks: number;
   created_at: number;
   updated_at: number;
 }
 
-const COLUMNS = "id, name, goal, pm_agent_id, rules, folders, status, priority, max_parallel_tasks, created_at, updated_at";
+const COLUMNS = "id, name, goal, pm_agent_id, rules, folders, status, priority, created_at, updated_at";
 
 // Stored as a number so the queue can sort on it.
 const PRIORITIES: Priority[] = ["high", "normal", "low"];
@@ -33,13 +32,12 @@ const toProject = (r: Row): Project => ({
   folders: JSON.parse(r.folders) as string[],
   status: r.status as Project["status"],
   priority: priorityOf(r.priority),
-  maxParallelTasks: Number(r.max_parallel_tasks),
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
 });
 
 const values = (p: Project): SqlValue[] => [
-  p.id, p.name, p.goal, p.pmAgentId, p.rules, JSON.stringify(p.folders), p.status, priorityRank(p.priority), p.maxParallelTasks, p.createdAt, p.updatedAt,
+  p.id, p.name, p.goal, p.pmAgentId, p.rules, JSON.stringify(p.folders), p.status, priorityRank(p.priority), p.createdAt, p.updatedAt,
 ];
 
 export class SqlProjectRepository implements ProjectRepository {
@@ -60,7 +58,7 @@ export class SqlProjectRepository implements ProjectRepository {
 
   async insert(project: Project): Promise<void> {
     try {
-      await this.db.run(`INSERT INTO projects (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, values(project));
+      await this.db.run(`INSERT INTO projects (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, values(project));
     } catch (err) {
       if (isUniqueViolation(err)) throw new DomainError("conflict", `Project "${project.id}" udah ada`);
       throw err;
@@ -71,7 +69,7 @@ export class SqlProjectRepository implements ProjectRepository {
     const [id, ...rest] = values(project);
     const { changes } = await this.db.run(
       `UPDATE projects SET name = ?, goal = ?, pm_agent_id = ?, rules = ?, folders = ?, status = ?, priority = ?,
-         max_parallel_tasks = ?, created_at = ?, updated_at = ? WHERE id = ?`,
+         created_at = ?, updated_at = ? WHERE id = ?`,
       [...rest, id!],
     );
     return changes > 0;

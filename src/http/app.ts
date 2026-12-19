@@ -59,6 +59,7 @@ export function createApp(deps: AppDeps) {
     agents: deps.agents,
     conversations: deps.conversations,
     tasks: deps.tasks,
+    projects: deps.projects,
     flow,
     clock: deps.clock,
     ids: deps.ids,
@@ -72,7 +73,7 @@ export function createApp(deps: AppDeps) {
     clock: deps.clock,
     ids: deps.ids,
   });
-  const projects = new ProjectService({ repo: deps.projects, agents: deps.agents, clock: deps.clock, hub: deps.hub });
+  const projects = new ProjectService({ repo: deps.projects, agents: deps.agents, bridges: deps.bridges, clock: deps.clock, hub: deps.hub });
   const tasks = new TaskService({ tasks: deps.tasks, projects: deps.projects, flow, runs, clock: deps.clock, ids: deps.ids, hub: deps.hub });
   const bridges = new BridgeService({ repo: deps.bridges, clock: deps.clock });
 

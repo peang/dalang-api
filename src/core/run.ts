@@ -48,6 +48,16 @@ export interface Run {
   stopRequestedAt: number | null;
 }
 
+/**
+ * What a task may use while it runs. Names only: the bridge turns them into places on its machine, gives the agent
+ * nothing else, and refuses what it does not know.
+ */
+export interface WorkOrder {
+  taskId: string;
+  projectId: string;
+  folders: string[];
+}
+
 /** Everything a runtime needs to run one task. Built by Dalang at claim time, so role/SOP/model changes apply to the next run without touching the runtime. */
 export interface RunSpec {
   runId: string;
@@ -57,7 +67,8 @@ export interface RunSpec {
   prompt: string;
   timeoutMs: number;
   conversationId: string | null;
-  taskId: string | null;
+  /** Set for a step of a task: run it in a workspace of its own, with only this. */
+  workOrder: WorkOrder | null;
   /**
    * The runtime session this run belongs to. Same for every message of a conversation, so the runtime keeps the
    * context; a task gets its own. The system prompt (role/SOP) is sent with every run, so a changed SOP applies
@@ -80,6 +91,10 @@ export type RunOutcome = z.output<typeof RunOutcome>;
 export const ClaimRequest = z.object({
   runtime: z.string().min(1).max(40),
   bridgeId: z.string().trim().min(1).max(80),
+  /** How many more task steps fit in workspaces on that machine. A bridge that does not say cannot make them, and gets none. */
+  taskSlots: z.number().int().min(0).max(1000).default(0),
+  /** Profiles that cannot start a step of a task right now, e.g. because their one workspace is in use. */
+  busyProfiles: z.array(z.string().max(60)).max(1000).default([]),
 });
 
 /** Grace on top of the run's own timeout before Dalang gives up on a silent bridge. */

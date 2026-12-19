@@ -1,8 +1,8 @@
 import { RuntimeKind } from "./agent.ts";
 import { DomainError } from "./errors.ts";
-import type { AgentRepository, Clock, ConversationRepository, Hub, Ids, RunRepository, TaskRepository } from "./ports.ts";
+import type { AgentRepository, Clock, ConversationRepository, Hub, Ids, ProjectRepository, RunRepository, TaskRepository } from "./ports.ts";
 import { buildSystemPrompt } from "./prompt.ts";
-import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSource, type RunSpec } from "./run.ts";
+import { ClaimRequest, NewRun, RUN_GRACE_MS, RunFilter, RunOutcome, type Run, type RunSource, type RunSpec, type WorkOrder } from "./run.ts";
 import type { TaskFlow } from "./task-flow.ts";
 import { parse } from "./validate.ts";
 
@@ -15,13 +15,15 @@ export class RunService {
   private readonly hub: Hub;
   private readonly conversations: ConversationRepository;
   private readonly tasks: TaskRepository;
+  private readonly projects: ProjectRepository;
   private readonly flow: TaskFlow;
 
-  constructor(deps: { runs: RunRepository; agents: AgentRepository; conversations: ConversationRepository; tasks: TaskRepository; flow: TaskFlow; clock: Clock; ids: Ids; hub: Hub }) {
+  constructor(deps: { runs: RunRepository; agents: AgentRepository; conversations: ConversationRepository; tasks: TaskRepository; projects: ProjectRepository; flow: TaskFlow; clock: Clock; ids: Ids; hub: Hub }) {
     this.runs = deps.runs;
     this.agents = deps.agents;
     this.conversations = deps.conversations;
     this.tasks = deps.tasks;
+    this.projects = deps.projects;
     this.flow = deps.flow;
     this.clock = deps.clock;
     this.ids = deps.ids;
@@ -107,7 +109,7 @@ export class RunService {
     const runtime = parse(RuntimeKind, req.runtime);
     // Every poll passes here, so a task never stays stuck on a run that ended without a report.
     await this.flow.sweep();
-    const run = await this.runs.claimNext({ runtime, bridgeId: req.bridgeId, now: this.clock.now(), graceMs: RUN_GRACE_MS });
+    const run = await this.runs.claimNext({ runtime, bridgeId: req.bridgeId, tasks: req.taskSlots > 0, busyProfiles: req.busyProfiles, now: this.clock.now(), graceMs: RUN_GRACE_MS });
     if (!run) return null;
     const conversationId = run.source.type === "conversation" ? run.source.id : null;
     const taskId = run.source.type === "task" ? run.source.id : null;
@@ -122,10 +124,18 @@ export class RunService {
       prompt: run.prompt,
       timeoutMs: run.timeoutMs,
       conversationId,
-      taskId,
+      workOrder: taskId ? await this.workOrder(taskId) : null,
       sessionKey: conversationId ? `dalang-conv-${conversationId}` : `dalang-run-${run.id}`,
     };
     return { run, spec };
+  }
+
+  /** The project is read now: a folder taken away from it is gone for tasks that were already there. */
+  private async workOrder(taskId: string): Promise<WorkOrder> {
+    const task = await this.tasks.get(taskId);
+    const project = task && (await this.projects.get(task.projectId));
+    if (!project) throw new DomainError("not_found", `Project tugas "${taskId}" gak ada`);
+    return { taskId, projectId: project.id, folders: task.folders.filter((f) => project.folders.includes(f)) };
   }
 
   /** Called by the bridge that claimed the run. */
