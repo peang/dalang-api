@@ -62,6 +62,9 @@ Dalang gak terikat ke Hermes. Hermes cuma salah satu runtime di balik bridge.
 - Agent push dan buka PR sendiri. Pintu nolak push ke `main` dan ke repo di luar project.
 - Layanan yang requestnya ditandatangani (misalnya R2) ditandatangani ulang di pintu.
 - Aksi yang butuh persetujuan ditahan di pintu sampai ada jawaban dari tahap 3.
+- Ganti nama project: nama di Dalang langsung berubah, ID tetap. Isi kode diganti lewat tugas biasa. Repo GitHub dan folder
+  diganti sekali jalan setelah disetujui, pas gak ada tugas yang makai foldernya, lalu nama folder di Dalang ikut diganti.
+- Folder bisa dipasang baca-saja. Yang antre cuma tugas yang ngubah folder itu.
 - Tanda tangan rilis Android dikerjain langkah khusus di luar container.
 - Pintu versi percobaan udah jalan di Mac mini, nanti dipindah ke repo dalang-bridge.
 - Semua agent pindah ke container per project, bukan sekaligus.
