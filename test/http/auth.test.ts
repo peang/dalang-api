@@ -154,7 +154,8 @@ describe("login with Google", () => {
     const session = cookieOf(await first.signIn(), "dalang_session")!;
     const later = await setup(undefined, { DALANG_ALLOWED_EMAILS: "lain@example.com" });
     expect((await later.raw("GET", "/v1/agents", { cookie: session })).status).toBe(401);
-    const forged = session.replace(/.$/, (c) => (c === "A" ? "B" : "A"));
+    // The first character of the signature: the last one carries spare bits, so changing it may change nothing.
+    const forged = session.replace(/(?<=\.)[^.]+$/, (sig) => sig.replace(/^./, (c) => (c === "A" ? "B" : "A")));
     expect((await first.raw("GET", "/v1/agents", { cookie: forged })).status).toBe(401);
   });
 
