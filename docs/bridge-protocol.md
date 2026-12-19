@@ -46,9 +46,9 @@ diabaikan, jadi frame baru (misalnya chat) bisa ditambah tanpa mutusin bridge la
 
 `spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, workOrder, sessionKey}`.
 
-**Langkah tugas.** `workOrder` = `{taskId, projectId, folders}`, atau `null` buat obrolan dan run biasa. Isinya nama folder,
+**Langkah tugas.** `workOrder` = `{taskId, projectId, folders, readFolders}`, atau `null` buat obrolan dan run biasa. Isinya nama folder,
 bukan path. Bridge yang tau lokasi aslinya, nolak nama yang gak dikenal, dan jalanin langkahnya di container sendiri yang cuma
-dapat folder itu. `taskSlots` = sisa tempat container di mesin itu; `0` atau gak diisi = gak dikasih langkah tugas.
+dapat folder itu; `readFolders` dipasang baca-saja. `taskSlots` = sisa tempat container di mesin itu; `0` atau gak diisi = gak dikasih langkah tugas.
 `busyProfiles` = profile yang container-nya lagi kepakai.
 
 - `sessionKey` sama buat semua pesan di satu obrolan (`dalang-conv-<id>`), dan unik buat tugas biasa

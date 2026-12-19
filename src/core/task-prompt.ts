@@ -8,9 +8,10 @@ const MAX_PROMPT = 100_000;
 
 const clip = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max)}\n[...dipotong, aslinya ${s.length} karakter]`);
 
-function projectPart(p: Project, folders: string[]): string {
+function projectPart(p: Project, { folders, readFolders }: Task): string {
   const parts = [`# Project: ${p.name}`, `Tujuan: ${p.goal}`];
   if (folders.length) parts.push(`Folder kerja: ${folders.join(", ")}`);
+  if (readFolders.length) parts.push(`Folder yang cuma boleh dibaca: ${readFolders.join(", ")}`);
   if (p.rules.trim()) parts.push(`## Aturan project\n${p.rules.trim()}`);
   return parts.join("\n\n");
 }
@@ -49,7 +50,7 @@ Agent yang bisa dikasih kerjaan:
 ${team}
 
 Agent cuma tau isi \`instructions\` dan hasil langkah yang lu sebut di \`uses\`. Dia gak lihat obrolan ini, jadi tulis lengkap.
-File besar tetap di folder kerja: minta agent nyebut lokasinya, jangan nyalin isinya.
+File besar tetap di folder kerja: minta agent nyebut lokasinya, jangan nyalin isinya.${task.readFolders.length ? "\nKalau folder yang cuma boleh dibaca ternyata harus diubah, bilang ke user lewat `ask`: perlu tugas baru yang boleh ngubah folder itu." : ""}
 
 Tutup jawaban lu dengan tepat satu blok ini, pilih salah satu:
 
@@ -60,7 +61,7 @@ Tutup jawaban lu dengan tepat satu blok ini, pilih salah satu:
 \`{"action":"done","summary":"..."}\` kalau tugasnya beres dan hasilnya udah dicek.
 \`{"action":"fail","reason":"..."}\` kalau gak mungkin dikerjain.`,
   ].join("\n\n");
-  const head = [projectPart(project, task.folders), taskPart(task)].join("\n\n");
+  const head = [projectPart(project, task), taskPart(task)].join("\n\n");
   // The ending carries the format, so when it all gets too long the middle gives way.
   const room = Math.max(0, MAX_PROMPT - head.length - tail.length - 100);
   const past = history(steps);
@@ -72,7 +73,7 @@ export function workPrompt(args: { project: Project; task: Task; title: string; 
   const { project, task, title, instructions, given } = args;
   const each = given.length ? Math.min(FRESH, Math.floor(40_000 / given.length)) : 0;
   return [
-    projectPart(project, task.folders),
+    projectPart(project, task),
     `# Langkah lu: ${title}\n\nBagian dari tugas "${task.title}".\n\n${instructions}`,
     ...(given.length ? [`# Hasil langkah sebelumnya\n\n${given.map((s) => `## Langkah ${s.seq}: ${s.title}\n${clip(outcome(s), each)}`).join("\n\n")}`] : []),
     "# Penutup\n\nJawaban lu diterusin ke PM dan mungkin ke agent lain. Tulis apa yang jadi, di file mana, cara ngeceknya, dan apa yang belum beres. Kalau gagal atau gak yakin, bilang terus terang.",

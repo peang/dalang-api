@@ -20,11 +20,11 @@ export function taskRepositoryContract(name: string, makeDb: () => Promise<SqlDb
       const db = await makeDb();
       await new SqlAgentRepository(db).insert(sampleAgent({ id: "a", name: "A", maxParallel: 5 }));
       const projects = new SqlProjectRepository(db);
-      await projects.insert({ id: "p", name: "P", goal: "g", pmAgentId: "a", rules: "", folders: ["f"], status: "active", priority: "high", createdAt: 1, updatedAt: 1 });
+      await projects.insert({ id: "p", name: "P", goal: "g", pmAgentId: "a", rules: "", folders: ["f"], readFolders: ["r"], status: "active", priority: "high", createdAt: 1, updatedAt: 1 });
       const tasks = new SqlTaskRepository(db);
       const runs = new SqlRunRepository(db);
       await tasks.insert(
-        { id: "t", projectId: "p", title: "T", description: "", labels: ["x"], folders: ["f"], priority: "low", status: "queued", question: null, result: null, error: null, stepTimeoutMs: 1, maxSeq: 30, createdAt: 1, updatedAt: 1, finishedAt: null },
+        { id: "t", projectId: "p", title: "T", description: "", labels: ["x"], folders: ["f"], readFolders: ["r"], priority: "low", status: "queued", question: null, result: null, error: null, stepTimeoutMs: 1, maxSeq: 30, createdAt: 1, updatedAt: 1, finishedAt: null },
         next(1, "r1"),
       );
       return { db, projects, tasks, runs };
@@ -32,8 +32,8 @@ export function taskRepositoryContract(name: string, makeDb: () => Promise<SqlDb
 
     it("round-trips projects and tasks, and refuses to delete a project with tasks", async () => {
       const { projects, tasks } = await setup();
-      expect(await projects.get("p")).toMatchObject({ folders: ["f"], priority: "high" });
-      expect(await tasks.get("t")).toMatchObject({ labels: ["x"], folders: ["f"], priority: "low", status: "queued" });
+      expect(await projects.get("p")).toMatchObject({ folders: ["f"], readFolders: ["r"], priority: "high" });
+      expect(await tasks.get("t")).toMatchObject({ labels: ["x"], folders: ["f"], readFolders: ["r"], priority: "low", status: "queued" });
       expect((await tasks.list({ label: "x", limit: 5 })).map((t) => t.id)).toEqual(["t"]);
       await expect(projects.remove("p")).rejects.toMatchObject({ code: "conflict" });
     });
