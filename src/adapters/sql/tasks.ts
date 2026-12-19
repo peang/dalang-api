@@ -10,6 +10,7 @@ interface Row {
   title: string;
   description: string;
   labels: string;
+  folders: string;
   priority: number;
   status: string;
   question: string | null;
@@ -37,7 +38,7 @@ interface StepRow {
   finished_at: number | null;
 }
 
-const COLUMNS = "id, project_id, title, description, labels, priority, status, question, result, error, step_timeout_ms, max_seq, created_at, updated_at, finished_at";
+const COLUMNS = "id, project_id, title, description, labels, folders, priority, status, question, result, error, step_timeout_ms, max_seq, created_at, updated_at, finished_at";
 const STEP_COLUMNS = "id, task_id, seq, kind, agent_id, title, uses, user_input, run_id, status, created_at, finished_at";
 const marks = (columns: string) => columns.split(",").map(() => "?").join(", ");
 
@@ -49,6 +50,7 @@ const toTask = (r: Row): Task => ({
   title: r.title,
   description: r.description,
   labels: JSON.parse(r.labels) as string[],
+  folders: JSON.parse(r.folders) as string[],
   priority: priorityOf(r.priority),
   status: r.status as Task["status"],
   question: r.question,
@@ -95,7 +97,7 @@ export class SqlTaskRepository implements TaskRepository {
       [
         `INSERT INTO tasks (${COLUMNS}) VALUES (${marks(COLUMNS)})`,
         [
-          t.id, t.projectId, t.title, t.description, JSON.stringify(t.labels), priorityRank(t.priority), t.status, t.question, t.result, t.error,
+          t.id, t.projectId, t.title, t.description, JSON.stringify(t.labels), JSON.stringify(t.folders), priorityRank(t.priority), t.status, t.question, t.result, t.error,
           t.stepTimeoutMs, t.maxSeq, t.createdAt, t.updatedAt, t.finishedAt,
         ],
       ],

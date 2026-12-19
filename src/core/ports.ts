@@ -26,10 +26,11 @@ export interface RunRepository {
   /**
    * Atomically moves the oldest queued run of an active agent on `runtime` to running, skipping agents that
    * already run `max_parallel` tasks. Fails running rows whose `expires_at` passed first, so a dead bridge
-   * never holds a slot forever. Runs of a task also wait for their project to be active and to have room
-   * (`maxParallelTasks`), and go by project priority, then task priority, then age.
+   * never holds a slot forever. Steps of a task
+   * go out only when `tasks` is true, while their project is active, and once no other task (of any project) is at
+   * work in one of their folders; order: project priority, then task priority, then age.
    */
-  claimNext(args: { runtime: RuntimeKind; bridgeId: string; now: number; graceMs: number }): Promise<Run | null>;
+  claimNext(args: { runtime: RuntimeKind; bridgeId: string; tasks: boolean; now: number; graceMs: number }): Promise<Run | null>;
   /** Finishes a running run claimed by `bridgeId`. Returns false when it is not that bridge's running run. */
   finish(args: { id: string; bridgeId: string; outcome: RunOutcome; now: number }): Promise<boolean>;
   /** queued -> cancelled. Returns false when the run is not queued. */

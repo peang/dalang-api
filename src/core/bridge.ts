@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FolderName } from "./project.ts";
 
 /** Body of POST /v1/bridge/heartbeat. Sent every poll, so it doubles as "I'm alive". */
 export const Heartbeat = z.object({
@@ -8,6 +9,8 @@ export const Heartbeat = z.object({
   concurrency: z.number().int().min(1).max(1000),
   version: z.string().max(40).nullable().default(null),
   startedAt: z.number().int().nonnegative(),
+  /** Names of the folders it offers. Left out = unchanged. */
+  folders: z.array(FolderName).max(1000).optional(),
 });
 export type Heartbeat = z.output<typeof Heartbeat>;
 

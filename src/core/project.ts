@@ -7,19 +7,21 @@ export type ProjectStatus = z.infer<typeof ProjectStatus>;
 export const Priority = z.enum(["high", "normal", "low"]);
 export type Priority = z.infer<typeof Priority>;
 
-/** A folder on the runtime's machine, by name. The bridge knows where it really is; Dalang never sends a path. */
-const FolderName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/, "nama folder aja, tanpa path");
+/**
+ * A folder on the runtime's machine, by its name inside the one root the bridge works in, e.g. "fitrans" or
+ * "arshakastudio/dalang-api". Where that root is, only the bridge knows. No leading dot, so no "..".
+ */
+export const FolderName = z.string().max(200).regex(/^[A-Za-z0-9_][A-Za-z0-9._-]*(\/[A-Za-z0-9_][A-Za-z0-9._-]*){0,3}$/, "nama folder di dalam Works, misalnya arshakastudio/dalang-api");
+export const Folders = z.array(FolderName).max(30).transform((f) => [...new Set(f)]);
 
 const fields = {
   name: z.string().trim().min(1).max(80),
   goal: z.string().trim().min(1).max(5_000),
   pmAgentId: AgentId,
   rules: z.string().max(50_000),
-  folders: z.array(FolderName).max(30),
+  folders: Folders,
   status: ProjectStatus,
   priority: Priority,
-  /** Tasks of one project share its folders, so by default they run one after the other. */
-  maxParallelTasks: z.number().int().min(1).max(10),
 };
 
 /** Body of POST /v1/projects. */
@@ -30,7 +32,6 @@ export const NewProject = z.object({
   folders: fields.folders.default([]),
   status: fields.status.default("active"),
   priority: fields.priority.default("normal"),
-  maxParallelTasks: fields.maxParallelTasks.default(1),
 });
 export type NewProject = z.output<typeof NewProject>;
 

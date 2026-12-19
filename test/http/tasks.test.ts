@@ -9,10 +9,13 @@ const decide = (d: unknown) => `Udah gw cek.\n\n\`\`\`dalang\n${JSON.stringify(d
 async function setup() {
   const t = testApp();
   for (const a of [agent("pm", "pm"), agent("be", "backend-engineer"), agent("qa", "qa")]) await t.call("POST", "/v1/agents", a);
+  const folders = (names: string[]) =>
+    t.asBridge("POST", "/v1/bridge/heartbeat", { runtimes: ["hermes"], running: 0, concurrency: 4, startedAt: 1, folders: names });
+  expect((await folders(["jusus-be", "jusus-fe", "krb", "krb/api", "krb-pro"])).status).toBe(204);
   expect((await t.call("POST", "/v1/projects", project)).status).toBe(201);
   const add = async (body: object = {}) => (await json(await t.call("POST", "/v1/tasks", { projectId: "jusus", title: "Fitur diskon", description: "Diskon per barang", ...body }))).task;
-  const claim = async () => {
-    const r = await t.asBridge("POST", "/v1/bridge/claim", { runtime: "hermes", bridgeId: "mac-mini" });
+  const claim = async (taskSlots: number | undefined = 1) => {
+    const r = await t.asBridge("POST", "/v1/bridge/claim", { runtime: "hermes", bridgeId: "mac-mini", taskSlots });
     return r.status === 204 ? null : json(r);
   };
   const report = (runId: string, output: string) => t.asBridge("POST", `/v1/bridge/runs/${runId}/complete`, { ok: true, output });
@@ -26,17 +29,17 @@ async function setup() {
     return c.spec.prompt as string;
   };
   const view = async (id: string) => json(await t.call("GET", `/v1/tasks/${id}`));
-  return { ...t, add, claim, report, fail, turn, view };
+  return { ...t, folders, add, claim, report, fail, turn, view };
 }
 
 describe("projects", () => {
   it("creates, lists, changes and refuses what makes no sense", async () => {
     const t = await setup();
     const p = (await json(await t.call("GET", "/v1/projects/jusus"))).project;
-    expect(p).toMatchObject({ ...project, status: "active", priority: "normal", maxParallelTasks: 1 });
+    expect(p).toMatchObject({ ...project, status: "active", priority: "normal" });
     expect((await t.call("POST", "/v1/projects", project)).status).toBe(409);
     expect((await t.call("POST", "/v1/projects", { ...project, id: "x1", pmAgentId: "nobody" })).status).toBe(400);
-    for (const folder of ["../.hermes", "/etc", "a/b", ".ssh"]) {
+    for (const folder of ["../.hermes", "/etc", "a/../b", "a//b", "a/", ".ssh", "krb/.git", "gak-ada"]) {
       expect((await t.call("PATCH", "/v1/projects/jusus", { folders: [folder] })).status).toBe(400);
     }
     const patched = (await json(await t.call("PATCH", "/v1/projects/jusus", { status: "paused", priority: "high" }))).project;
@@ -186,9 +189,9 @@ describe("tasks", () => {
     expect((await t.view(id)).task).toMatchObject({ status: "waiting", question: "Langkah 2 (API) lu hentiin. Lanjutnya gimana?" });
   });
 
-  it("runs one task per project at a time, by priority, and none while the project is paused", async () => {
+  it("runs tasks that share a folder one at a time, by priority, and none while the project is paused", async () => {
     const t = await setup();
-    await t.call("POST", "/v1/projects", { ...project, id: "konten", name: "Konten" });
+    await t.call("POST", "/v1/projects", { ...project, id: "konten", name: "Konten", folders: ["krb"] });
     const a = await t.add();
     t.clock.t += 1;
     const b = await t.add({ title: "B" });
@@ -209,9 +212,54 @@ describe("tasks", () => {
     await t.turn("pm", decide({ action: "ask", question: "?" })); // waiting gives the place away
     await t.call("PATCH", "/v1/projects/jusus", { status: "paused" });
     expect(await t.claim()).toBeNull();
-    await t.call("PATCH", "/v1/projects/jusus", { status: "active", maxParallelTasks: 2 });
+    await t.call("PATCH", "/v1/projects/jusus", { status: "active" });
     expect((await t.claim()).run.source).toEqual({ type: "task", id: a.id });
-    expect((await t.claim()).run.source).toEqual({ type: "task", id: b.id });
+    expect(await t.claim()).toBeNull(); // b waits for the same folders
+    expect((await t.view(b.id)).task.status).toBe("queued");
+  });
+
+  it("locks folders across projects, also a folder inside another, and lets the rest run", async () => {
+    const t = await setup();
+    const ids: Record<string, string> = {};
+    for (const [id, folders] of [["induk", ["krb"]], ["anak", ["krb/api"]], ["mirip", ["krb-pro"]], ["kosong", []]] as const) {
+      await t.call("POST", "/v1/projects", { ...project, id, folders });
+      ids[id] = (await t.add({ projectId: id })).id;
+      t.clock.t += 1;
+    }
+    const first = await t.claim();
+    const rest = [await t.claim(), await t.claim()];
+    expect([first, ...rest].map((c) => c.run.source.id)).toEqual([ids.induk, ids.mirip, ids.kosong]);
+    expect(await t.claim()).toBeNull();
+    await t.report(first.run.id, decide({ action: "done", summary: "ok" }));
+    expect((await t.claim()).run.source.id).toBe(ids.anak);
+  });
+
+  it("sends a work order with the task's own folders, minus those the project lost", async () => {
+    const t = await setup();
+    const a = await t.add({ folders: ["jusus-be"] });
+    t.clock.t += 1;
+    const b = await t.add({ folders: ["jusus-fe", "jusus-fe"] });
+    expect(b.folders).toEqual(["jusus-fe"]);
+    expect((await t.claim()).spec.workOrder).toEqual({ taskId: a.id, projectId: "jusus", folders: ["jusus-be"] });
+    await t.call("PATCH", "/v1/projects/jusus", { folders: ["jusus-be"] });
+    expect((await t.claim()).spec.workOrder).toEqual({ taskId: b.id, projectId: "jusus", folders: [] });
+    expect((await t.call("POST", "/v1/tasks", { projectId: "jusus", title: "x", folders: ["krb"] })).status).toBe(400);
+  });
+
+  it("gives steps of a task only to a bridge with room for a workspace", async () => {
+    const t = await setup();
+    await t.add();
+    expect((await t.asBridge("POST", "/v1/bridge/claim", { runtime: "hermes", bridgeId: "mac-mini" })).status).toBe(204);
+    expect(await t.claim(0)).toBeNull();
+    await t.call("POST", "/v1/runs", { agentId: "be", prompt: "halo" });
+    expect((await t.claim(0)).spec).toMatchObject({ workOrder: null, prompt: "halo" });
+    expect((await t.claim(2)).spec.workOrder.projectId).toBe("jusus");
+  });
+
+  it("keeps the folder list when a bridge reports without one", async () => {
+    const t = await setup();
+    await t.asBridge("POST", "/v1/bridge/heartbeat", { runtimes: ["hermes"], running: 1, concurrency: 4, startedAt: 1 });
+    expect((await json(await t.call("GET", "/v1/bridges"))).bridges[0]).toMatchObject({ running: 1, folders: ["jusus-be", "jusus-fe", "krb", "krb/api", "krb-pro"] });
   });
 
   it("stops and asks after 30 steps without an answer from the user", async () => {
