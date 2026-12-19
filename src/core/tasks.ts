@@ -47,11 +47,13 @@ export class TaskService {
     if (!project) throw new DomainError("invalid", `Project "${data.projectId}" gak ada`);
     if (project.status === "done") throw new DomainError("conflict", `Project "${project.name}" udah selesai. Aktifin lagi dulu`);
     const folders = data.folders ?? project.folders;
-    const extra = folders.filter((f) => !project.folders.includes(f));
+    const readFolders = (data.readFolders ?? project.readFolders).filter((f) => !folders.includes(f));
+    const all = [...project.folders, ...project.readFolders];
+    const extra = [...folders, ...readFolders].filter((f) => !all.includes(f));
     if (extra.length) throw new DomainError("invalid", `Folder bukan punya project "${project.name}": ${extra.join(", ")}`);
     const now = this.clock.now();
     const task: Task = {
-      ...data, folders, id: this.ids.newId(), status: "queued", question: null, result: null, error: null, stepTimeoutMs: stepTimeoutMinutes * 60_000,
+      ...data, folders, readFolders, id: this.ids.newId(), status: "queued", question: null, result: null, error: null, stepTimeoutMs: stepTimeoutMinutes * 60_000,
       maxSeq: firstMaxSeq(0), createdAt: now, updatedAt: now, finishedAt: null,
     };
     await this.tasks.insert(task, await this.flow.pmTurn(task, []));

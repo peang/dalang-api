@@ -55,7 +55,10 @@ export interface Run {
 export interface WorkOrder {
   taskId: string;
   projectId: string;
+  /** May change these. */
   folders: string[];
+  /** May only read these. */
+  readFolders: string[];
 }
 
 /** Everything a runtime needs to run one task. Built by Dalang at claim time, so role/SOP/model changes apply to the next run without touching the runtime. */

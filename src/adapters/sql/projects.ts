@@ -10,13 +10,14 @@ interface Row {
   pm_agent_id: string;
   rules: string;
   folders: string;
+  read_folders: string;
   status: string;
   priority: number;
   created_at: number;
   updated_at: number;
 }
 
-const COLUMNS = "id, name, goal, pm_agent_id, rules, folders, status, priority, created_at, updated_at";
+const COLUMNS = "id, name, goal, pm_agent_id, rules, folders, read_folders, status, priority, created_at, updated_at";
 
 // Stored as a number so the queue can sort on it.
 const PRIORITIES: Priority[] = ["high", "normal", "low"];
@@ -30,6 +31,7 @@ const toProject = (r: Row): Project => ({
   pmAgentId: r.pm_agent_id,
   rules: r.rules,
   folders: JSON.parse(r.folders) as string[],
+  readFolders: JSON.parse(r.read_folders) as string[],
   status: r.status as Project["status"],
   priority: priorityOf(r.priority),
   createdAt: Number(r.created_at),
@@ -37,7 +39,7 @@ const toProject = (r: Row): Project => ({
 });
 
 const values = (p: Project): SqlValue[] => [
-  p.id, p.name, p.goal, p.pmAgentId, p.rules, JSON.stringify(p.folders), p.status, priorityRank(p.priority), p.createdAt, p.updatedAt,
+  p.id, p.name, p.goal, p.pmAgentId, p.rules, JSON.stringify(p.folders), JSON.stringify(p.readFolders), p.status, priorityRank(p.priority), p.createdAt, p.updatedAt,
 ];
 
 export class SqlProjectRepository implements ProjectRepository {
@@ -58,7 +60,7 @@ export class SqlProjectRepository implements ProjectRepository {
 
   async insert(project: Project): Promise<void> {
     try {
-      await this.db.run(`INSERT INTO projects (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, values(project));
+      await this.db.run(`INSERT INTO projects (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, values(project));
     } catch (err) {
       if (isUniqueViolation(err)) throw new DomainError("conflict", `Project "${project.id}" udah ada`);
       throw err;
@@ -68,7 +70,7 @@ export class SqlProjectRepository implements ProjectRepository {
   async update(project: Project): Promise<boolean> {
     const [id, ...rest] = values(project);
     const { changes } = await this.db.run(
-      `UPDATE projects SET name = ?, goal = ?, pm_agent_id = ?, rules = ?, folders = ?, status = ?, priority = ?,
+      `UPDATE projects SET name = ?, goal = ?, pm_agent_id = ?, rules = ?, folders = ?, read_folders = ?, status = ?, priority = ?,
          created_at = ?, updated_at = ? WHERE id = ?`,
       [...rest, id!],
     );

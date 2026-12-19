@@ -240,10 +240,40 @@ describe("tasks", () => {
     t.clock.t += 1;
     const b = await t.add({ folders: ["jusus-fe", "jusus-fe"] });
     expect(b.folders).toEqual(["jusus-fe"]);
-    expect((await t.claim()).spec.workOrder).toEqual({ taskId: a.id, projectId: "jusus", folders: ["jusus-be"] });
+    expect((await t.claim()).spec.workOrder).toEqual({ taskId: a.id, projectId: "jusus", folders: ["jusus-be"], readFolders: [] });
     await t.call("PATCH", "/v1/projects/jusus", { folders: ["jusus-be"] });
-    expect((await t.claim()).spec.workOrder).toEqual({ taskId: b.id, projectId: "jusus", folders: [] });
+    expect((await t.claim()).spec.workOrder).toEqual({ taskId: b.id, projectId: "jusus", folders: [], readFolders: [] });
     expect((await t.call("POST", "/v1/tasks", { projectId: "jusus", title: "x", folders: ["krb"] })).status).toBe(400);
+  });
+
+  it("lets tasks that only read a folder run next to the one that changes it", async () => {
+    const t = await setup();
+    const app = (id: string, folders: string[]) => t.call("POST", "/v1/projects", { ...project, id, folders, readFolders: ["jusus-be"] });
+    expect((await app("app-a", ["krb"])).status).toBe(201);
+    expect((await app("app-b", ["krb-pro"])).status).toBe(201);
+    const add = async (body: object) => (t.clock.t += 1, await t.add(body));
+    const writer = await add({ folders: ["jusus-be"] });
+    const a = await add({ projectId: "app-a" });
+    const b = await add({ projectId: "app-b", folders: ["krb-pro", "jusus-be"] }); // this one needs to change it
+    expect(b).toMatchObject({ folders: ["krb-pro", "jusus-be"], readFolders: [] });
+    const first = await t.claim();
+    expect(first.run.source.id).toBe(writer.id);
+    const second = await t.claim();
+    expect(second.spec.workOrder).toEqual({ taskId: a.id, projectId: "app-a", folders: ["krb"], readFolders: ["jusus-be"] });
+    expect(second.spec.prompt).toContain("Folder yang cuma boleh dibaca: jusus-be");
+    expect(await t.claim()).toBeNull(); // b waits for the writer, not for the reader
+    await t.report(first.run.id, decide({ action: "done", summary: "ok" }));
+    expect((await t.claim()).spec.workOrder).toMatchObject({ taskId: b.id, folders: ["krb-pro", "jusus-be"], readFolders: [] });
+  });
+
+  it("wants one choice per folder, and knows the folders to read too", async () => {
+    const t = await setup();
+    const patch = async (body: object) => (await t.call("PATCH", "/v1/projects/jusus", body)).status;
+    expect(await patch({ readFolders: ["jusus-be"] })).toBe(400); // already one it may change
+    expect(await patch({ readFolders: ["gak-ada"] })).toBe(400);
+    expect(await patch({ folders: ["jusus-fe"], readFolders: ["jusus-be"] })).toBe(200);
+    expect(await t.add()).toMatchObject({ folders: ["jusus-fe"], readFolders: ["jusus-be"] });
+    expect((await t.call("POST", "/v1/tasks", { projectId: "jusus", title: "x", readFolders: ["krb"] })).status).toBe(400);
   });
 
   it("gives steps of a task only to a bridge with room for a workspace", async () => {

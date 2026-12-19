@@ -32,7 +32,8 @@ export class ProjectService {
   async create(input: unknown): Promise<Project> {
     const data = parse(NewProject, input);
     await this.needAgent(data.pmAgentId);
-    await this.needFolders(data.folders);
+    await this.needFolders([...data.folders, ...data.readFolders]);
+    onePerFolder(data);
     const now = this.clock.now();
     const project: Project = { ...data, createdAt: now, updatedAt: now };
     await this.repo.insert(project);
@@ -43,8 +44,10 @@ export class ProjectService {
     const patch = parse(ProjectPatch, input);
     const current = await this.get(id);
     if (patch.pmAgentId) await this.needAgent(patch.pmAgentId);
-    if (patch.folders) await this.needFolders(patch.folders.filter((f) => !current.folders.includes(f)));
+    const had = [...current.folders, ...current.readFolders];
+    await this.needFolders([...(patch.folders ?? []), ...(patch.readFolders ?? [])].filter((f) => !had.includes(f)));
     const next: Project = { ...current, ...patch, id: current.id, updatedAt: this.clock.now() };
+    onePerFolder(next);
     if (!(await this.repo.update(next))) throw new DomainError("not_found", `Project "${id}" gak ada`);
     // Resuming a project may let its queued tasks start.
     await this.hub.notify().catch(() => {});
@@ -66,4 +69,9 @@ export class ProjectService {
   private async needAgent(id: string) {
     if (!(await this.agents.get(id))) throw new DomainError("invalid", `Agent "${id}" gak ada`);
   }
+}
+
+function onePerFolder({ folders, readFolders }: Pick<Project, "folders" | "readFolders">) {
+  const both = folders.filter((f) => readFolders.includes(f));
+  if (both.length) throw new DomainError("invalid", `Pilih ubah atau baca, jangan dua-duanya: ${both.join(", ")}`);
 }

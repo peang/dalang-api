@@ -19,8 +19,13 @@ export const NewTask = z.object({
   description: z.string().trim().max(50_000).default(""),
   labels: labels.default([]),
   priority: Priority.default("normal"),
-  /** Which of the project's folders it works in. Default: all of them. Tasks that share a folder run one after the other. */
+  /**
+   * Which of the project's folders it may change, also one the project normally only reads. Default: the project's own.
+   * Tasks that change the same folder run one after the other.
+   */
   folders: Folders.optional(),
+  /** Which of the project's folders it may only read. Default: the project's own. Reading never waits. */
+  readFolders: Folders.optional(),
   /** Longest one step of work may take. */
   stepTimeoutMinutes: z.number().int().min(1).max(240).default(60),
 });
@@ -46,6 +51,7 @@ export interface Task {
   description: string;
   labels: string[];
   folders: string[];
+  readFolders: string[];
   priority: Priority;
   status: TaskStatus;
   question: string | null;

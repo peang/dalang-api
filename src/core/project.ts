@@ -19,7 +19,10 @@ const fields = {
   goal: z.string().trim().min(1).max(5_000),
   pmAgentId: AgentId,
   rules: z.string().max(50_000),
+  /** Folders its tasks may change. */
   folders: Folders,
+  /** Folders its tasks may only read, unless a task asks to change one (`folders` of NewTask). */
+  readFolders: Folders,
   status: ProjectStatus,
   priority: Priority,
 };
@@ -30,6 +33,7 @@ export const NewProject = z.object({
   id: AgentId, // same slug rule as agents
   rules: fields.rules.default(""),
   folders: fields.folders.default([]),
+  readFolders: fields.readFolders.default([]),
   status: fields.status.default("active"),
   priority: fields.priority.default("normal"),
 });

@@ -135,7 +135,8 @@ export class RunService {
     const task = await this.tasks.get(taskId);
     const project = task && (await this.projects.get(task.projectId));
     if (!project) throw new DomainError("not_found", `Project tugas "${taskId}" gak ada`);
-    return { taskId, projectId: project.id, folders: task.folders.filter((f) => project.folders.includes(f)) };
+    const left = (names: string[]) => names.filter((f) => project.folders.includes(f) || project.readFolders.includes(f));
+    return { taskId, projectId: project.id, folders: left(task.folders), readFolders: left(task.readFolders) };
   }
 
   /** Called by the bridge that claimed the run. */

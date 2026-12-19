@@ -53,7 +53,7 @@ atau cookie login Google (buat dalang-web). `GET /health` publik.
 | POST | `/v1/conversations/:id/messages` | Kirim pesan: `{ text }`, balikin run-nya. Satu pesan sekali jalan (409 kalau masih proses) |
 | GET | `/v1/projects?status=` | List project, prioritas tinggi dulu |
 | GET | `/v1/projects/:id` | Satu project |
-| POST | `/v1/projects` | Tambah: `{ id, name, goal, pmAgentId, rules?, folders?, status?, priority? }`. Nama folder harus ada di daftar dari bridge (`folders` di `GET /v1/bridges`) |
+| POST | `/v1/projects` | Tambah: `{ id, name, goal, pmAgentId, rules?, folders?, readFolders?, status?, priority? }`. Nama folder harus ada di daftar dari bridge (`folders` di `GET /v1/bridges`) |
 | PATCH | `/v1/projects/:id` | Ubah sebagian field. `status: "paused"` nahan semua langkah baru |
 | DELETE | `/v1/projects/:id` | Hapus (ditolak kalau udah punya tugas) |
 | GET | `/v1/tasks?projectId=&status=&label=&limit=` | List tugas, terbaru dulu |
@@ -86,6 +86,7 @@ Tugas masuk ke PM project-nya. Tiap giliran PM nutup jawabannya dengan satu blok
 - Jawaban PM yang gak kebaca dibalikin bareng alasannya. Tiga kali berturut-turut = tugas gagal.
 - Tiap 30 langkah tanpa jawaban dari user, Dalang berhenti dan nanya.
 - Dua tugas gak pernah kerja di folder yang sama barengan, walaupun beda project. Folder di dalam folder juga dihitung sama.
+  `readFolders` cuma bisa dibaca dan gak ikut antre. Tugas yang perlu ngubahnya nyebut folder itu di `folders`-nya sendiri.
   Biar gak antre, tugas bisa dikasih `folders` sendiri: sebagian dari folder project-nya. Tugas yang `waiting` ngelepas foldernya.
 - Progres live langkah yang lagi jalan: `GET /v1/runs/:runId/events`.
 
