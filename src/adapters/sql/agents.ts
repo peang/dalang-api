@@ -82,7 +82,7 @@ export class SqlAgentRepository implements AgentRepository {
       const { changes } = await this.db.run(`DELETE FROM agents WHERE id = ?`, [id]);
       return changes > 0;
     } catch (err) {
-      if (isForeignKeyViolation(err)) throw new DomainError("conflict", `Agent "${id}" udah punya riwayat run. Pause aja, jangan dihapus`);
+      if (isForeignKeyViolation(err)) throw new DomainError("conflict", `Agent "${id}" udah punya riwayat atau jadi PM project. Pause aja, jangan dihapus`);
       throw err;
     }
   }

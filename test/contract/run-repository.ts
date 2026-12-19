@@ -8,10 +8,10 @@ import { SqlRunRepository } from "../../src/adapters/sql/runs.ts";
 import type { Run } from "../../src/core/run.ts";
 import { sampleAgent } from "./agent-repository.ts";
 
-const queued = (id: string, agentId: string, createdAt: number, conversationId: string | null = null): Run => ({
+export const queued = (id: string, agentId: string, createdAt: number, conversationId: string | null = null): Run => ({
   id, agentId, prompt: "p", status: "queued", timeoutMs: 1_000, bridgeId: null, model: null, output: null, error: null,
   sessionId: null, tokens: null, costUsd: null, createdAt, startedAt: null, expiresAt: null, finishedAt: null,
-  conversationId, stopRequestedAt: null,
+  conversationId, stopRequestedAt: null, taskId: null,
 });
 
 export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>) {

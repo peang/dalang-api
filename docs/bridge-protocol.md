@@ -44,7 +44,7 @@ diabaikan, jadi frame baru (misalnya chat) bisa ditambah tanpa mutusin bridge la
 | POST | `/v1/bridge/runs/:id/complete` | `{"ok","output","error","sessionId","tokens":{},"costUsd"}` | `200 {run}`, `409` kalau bukan run bridge ini |
 | POST | `/v1/bridge/heartbeat` | `{"runtimes","running","concurrency","version","startedAt"}` | `204` (cadangan kalau socket putus) |
 
-`spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, sessionKey}`.
+`spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, taskId, sessionKey}`.
 
 - `sessionKey` sama buat semua pesan di satu obrolan (`dalang-conv-<id>`), dan unik buat tugas biasa
   (`dalang-run-<id>`). Bridge pakai ini sebagai id sesi runtime, jadi konteks obrolan nyambung.

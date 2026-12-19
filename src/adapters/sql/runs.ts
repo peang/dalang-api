@@ -23,11 +23,19 @@ interface Row {
   finished_at: number | null;
   conversation_id: string | null;
   stop_requested_at: number | null;
+  task_id: string | null;
 }
 
 const COLUMNS =
   "id, agent_id, prompt, status, timeout_ms, bridge_id, model, output, error, session_id, tokens, cost_usd, created_at, started_at, expires_at, finished_at, " +
-  "conversation_id, stop_requested_at";
+  "conversation_id, stop_requested_at, task_id";
+
+export const runInsert = `INSERT INTO runs (${COLUMNS}) SELECT ${COLUMNS.split(",").map(() => "?").join(", ")}`;
+export const runValues = (run: Run): SqlValue[] => [
+  run.id, run.agentId, run.prompt, run.status, run.timeoutMs, run.bridgeId, run.model, run.output, run.error,
+  run.sessionId, run.tokens ? JSON.stringify(run.tokens) : null, run.costUsd, run.createdAt, run.startedAt,
+  run.expiresAt, run.finishedAt, run.conversationId, run.stopRequestedAt, run.taskId,
+];
 
 const num = (v: number | null) => (v === null ? null : Number(v));
 
@@ -50,6 +58,7 @@ const toRun = (r: Row): Run => ({
   finishedAt: num(r.finished_at),
   conversationId: r.conversation_id,
   stopRequestedAt: num(r.stop_requested_at),
+  taskId: r.task_id,
 });
 
 export class SqlRunRepository implements RunRepository {
@@ -60,19 +69,11 @@ export class SqlRunRepository implements RunRepository {
 
   async insert(run: Run): Promise<void> {
     try {
-      await this.insertRow(run);
+      await this.db.run(runInsert, runValues(run));
     } catch (err) {
       if (isUniqueViolation(err) && run.conversationId) throw new DomainError("conflict", "Pesan sebelumnya masih diproses");
       throw err;
     }
-  }
-
-  private async insertRow(run: Run): Promise<void> {
-    await this.db.run(`INSERT INTO runs (${COLUMNS}) VALUES (${COLUMNS.split(",").map(() => "?").join(", ")})`, [
-      run.id, run.agentId, run.prompt, run.status, run.timeoutMs, run.bridgeId, run.model, run.output, run.error,
-      run.sessionId, run.tokens ? JSON.stringify(run.tokens) : null, run.costUsd, run.createdAt, run.startedAt,
-      run.expiresAt, run.finishedAt, run.conversationId, run.stopRequestedAt,
-    ]);
   }
 
   async get(id: string): Promise<Run | null> {
@@ -86,6 +87,7 @@ export class SqlRunRepository implements RunRepository {
     if (filter.status) (where.push("status = ?"), params.push(filter.status));
     if (filter.agentId) (where.push("agent_id = ?"), params.push(filter.agentId));
     if (filter.conversationId) (where.push("conversation_id = ?"), params.push(filter.conversationId));
+    if (filter.taskId) (where.push("task_id = ?"), params.push(filter.taskId));
     const sql = `SELECT ${COLUMNS} FROM runs ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, id DESC LIMIT ?`;
     return (await this.db.all<Row>(sql, [...params, filter.limit])).map(toRun);
   }
@@ -103,9 +105,16 @@ export class SqlRunRepository implements RunRepository {
              model = (SELECT a.model FROM agents a WHERE a.id = runs.agent_id)
        WHERE status = 'queued' AND id = (
          SELECT r.id FROM runs r JOIN agents a ON a.id = r.agent_id
+           LEFT JOIN tasks t ON t.id = r.task_id
+           LEFT JOIN projects p ON p.id = t.project_id
           WHERE r.status = 'queued' AND a.runtime = ? AND a.status = 'active'
             AND (SELECT COUNT(*) FROM runs x WHERE x.agent_id = r.agent_id AND x.status = 'running') < a.max_parallel
-          ORDER BY r.created_at, r.id
+            -- A task keeps its place in the project until it stops, so two tasks never mix in the same folders.
+            AND (t.id IS NULL OR (p.status = 'active' AND (
+                  SELECT COUNT(*) FROM tasks x WHERE x.project_id = t.project_id AND x.id <> t.id
+                     AND (x.status = 'working' OR EXISTS (SELECT 1 FROM runs y WHERE y.task_id = x.id AND y.status = 'running'))
+                ) < p.max_parallel_tasks))
+          ORDER BY COALESCE(p.priority, 1), COALESCE(t.priority, 1), r.created_at, r.id
           LIMIT 1)
        RETURNING ${COLUMNS}`,
       [bridgeId, now, now, graceMs, runtime],

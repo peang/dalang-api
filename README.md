@@ -10,6 +10,8 @@ dalang-web / dalang-apk / ...  ->  dalang-api (Cloudflare)  <==ws==  dalang-brid
 
 Stack standar: **Hono + TypeScript + Zod**, jalan di Cloudflare Workers + D1, dan kode yang sama jalan di Node + SQLite.
 
+Rencana dan tahapnya: [docs/PLAN.md](docs/PLAN.md).
+
 ## Layer
 
 | Folder | Isi | Boleh import |
@@ -49,13 +51,42 @@ atau cookie login Google (buat dalang-web). `GET /health` publik.
 | POST | `/v1/conversations` | Obrolan baru: `{ agentId, title? }` |
 | GET | `/v1/conversations/:id` | Obrolan + pesan-pesannya (tiap pesan = satu run: `prompt` dan `output`) |
 | POST | `/v1/conversations/:id/messages` | Kirim pesan: `{ text }`, balikin run-nya. Satu pesan sekali jalan (409 kalau masih proses) |
+| GET | `/v1/projects?status=` | List project, prioritas tinggi dulu |
+| GET | `/v1/projects/:id` | Satu project |
+| POST | `/v1/projects` | Tambah: `{ id, name, goal, pmAgentId, rules?, folders?, status?, priority?, maxParallelTasks? }` |
+| PATCH | `/v1/projects/:id` | Ubah sebagian field. `status: "paused"` nahan semua langkah baru |
+| DELETE | `/v1/projects/:id` | Hapus (ditolak kalau udah punya tugas) |
+| GET | `/v1/tasks?projectId=&status=&label=&limit=` | List tugas, terbaru dulu |
+| POST | `/v1/tasks` | Kasih tugas ke PM: `{ projectId, title, description?, labels?, priority?, stepTimeoutMinutes? }` |
+| GET | `/v1/tasks/:id` | Tugas + semua langkahnya (tiap langkah bawa run-nya) |
+| PATCH | `/v1/tasks/:id` | Ubah `title`, `labels`, `priority` |
+| POST | `/v1/tasks/:id/reply` | Jawab PM, atau lanjutin tugas yang udah berhenti: `{ text }` |
+| POST | `/v1/tasks/:id/cancel` | Batalin, langkah yang lagi jalan dihentiin |
 
 Bridge (Mac mini) gak pakai token: dia tanda tangan pakai Ed25519, lihat [docs/bridge-protocol.md](docs/bridge-protocol.md).
 Admin bisa lihat `GET /v1/bridges`: bridge mana yang online, berapa tugas yang lagi jalan, kapan terakhir ngabarin.
 
-Aturan antrian: tugas paling lama duluan, agent `paused` dilewatin, dan satu agent gak pernah jalan lebih dari
+Aturan antrian: prioritas project, lalu prioritas tugas, lalu yang paling lama; agent `paused` dilewatin, dan satu agent gak pernah jalan lebih dari
 `maxParallel` sekaligus. Role, SOP, dan model diambil dari org chart pas tugas diklaim, jadi perubahan langsung
 kepake di tugas berikutnya tanpa restart Hermes. Run yang bridge-nya diam lewat timeout + 5 menit ditandai gagal.
+
+### Tugas dan langkah
+
+Tugas masuk ke PM project-nya. Tiap giliran PM nutup jawabannya dengan satu blok ` ```dalang ` berisi JSON, salah satu dari:
+
+| `action` | Isi | Yang terjadi |
+|---|---|---|
+| `step` | `agentId, title, instructions, uses` | Agent itu ngerjain satu langkah, lalu balik ke PM. `uses` = nomor langkah yang hasilnya ikut dikirim |
+| `ask` | `question` | Tugas `waiting` sampai ada `reply` |
+| `done` | `summary` | Tugas selesai |
+| `fail` | `reason` | Tugas gagal |
+
+- Semua yang PM butuhin ada di prompt-nya, jadi gak bergantung ke ingatan runtime dan aman kalau Mac mini mati di tengah.
+  Langkah yang putus dilaporin ke PM sebagai gagal, langkah yang udah beres gak diulang.
+- Jawaban PM yang gak kebaca dibalikin bareng alasannya. Tiga kali berturut-turut = tugas gagal.
+- Tiap 30 langkah tanpa jawaban dari user, Dalang berhenti dan nanya.
+- Satu project ngerjain `maxParallelTasks` tugas sekaligus (bawaan 1). Tugas yang `waiting` ngasih tempatnya ke yang lain.
+- Progres live langkah yang lagi jalan: `GET /v1/runs/:runId/events`.
 
 ### Chat dan streaming
 

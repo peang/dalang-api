@@ -13,6 +13,18 @@ export function sqliteDb(db: DatabaseSync): SqlDb {
       const { changes } = db.prepare(sql).run(...params);
       return { changes: Number(changes) };
     },
+    async batch(statements) {
+      // No await inside, so nothing else gets in between.
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const done = statements.map(([sql, params]) => ({ changes: Number(db.prepare(sql).run(...params).changes) }));
+        db.exec("COMMIT");
+        return done;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    },
   };
 }
 

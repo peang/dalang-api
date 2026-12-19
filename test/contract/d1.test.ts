@@ -7,6 +7,7 @@ import { d1Db } from "../../src/adapters/cloudflare/d1.ts";
 import { SqlAgentRepository } from "../../src/adapters/sql/agents.ts";
 import { agentRepositoryContract } from "./agent-repository.ts";
 import { runRepositoryContract } from "./run-repository.ts";
+import { taskRepositoryContract } from "./task-repository.ts";
 
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>;
 const migrations = join(import.meta.dirname, "../../migrations");
@@ -18,7 +19,7 @@ afterAll(() => proxy?.dispose());
 
 async function freshDb(): Promise<D1Database> {
   const db = proxy.env.DB;
-  for (const t of ["run_events", "bridges", "runs", "conversations"]) await db.prepare(`DROP TABLE IF EXISTS ${t}`).run();
+  for (const t of ["run_events", "bridges", "task_steps", "runs", "conversations", "tasks", "projects"]) await db.prepare(`DROP TABLE IF EXISTS ${t}`).run();
   await db.prepare("DROP TABLE IF EXISTS agents").run();
   for (const f of readdirSync(migrations).filter((n) => n.endsWith(".sql")).sort()) {
     // D1's exec() takes one statement per line, so strip comments and fold each statement onto one line.
@@ -30,3 +31,4 @@ async function freshDb(): Promise<D1Database> {
 
 agentRepositoryContract("d1", async () => new SqlAgentRepository(d1Db(await freshDb())));
 runRepositoryContract("d1", async () => d1Db(await freshDb()));
+taskRepositoryContract("d1", async () => d1Db(await freshDb()));

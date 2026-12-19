@@ -9,3 +9,8 @@ export * from "./runs.ts";
 export * from "./conversation.ts";
 export * from "./conversations.ts";
 export * from "./event.ts";
+export * from "./project.ts";
+export * from "./projects.ts";
+export * from "./task.ts";
+export * from "./task-flow.ts";
+export * from "./tasks.ts";
