@@ -26,7 +26,7 @@ export function runRepositoryContract(name: string, makeDb: () => Promise<SqlDb>
       const events = new SqlRunEventRepository(db);
       return { runs, agents, conversations, events };
     }
-    const claim = (runs: SqlRunRepository, now = 10) => runs.claimNext({ runtime: "hermes", bridgeId: "r1", tasks: true, now, graceMs: 100 });
+    const claim = (runs: SqlRunRepository, now = 10) => runs.claimNext({ runtime: "hermes", bridgeId: "r1", tasks: true, busyProfiles: [], now, graceMs: 100 });
 
     it("claims oldest first within slots, snapshotting the model", async () => {
       const { runs } = await setup();

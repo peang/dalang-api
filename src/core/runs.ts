@@ -109,7 +109,7 @@ export class RunService {
     const runtime = parse(RuntimeKind, req.runtime);
     // Every poll passes here, so a task never stays stuck on a run that ended without a report.
     await this.flow.sweep();
-    const run = await this.runs.claimNext({ runtime, bridgeId: req.bridgeId, tasks: req.taskSlots > 0, now: this.clock.now(), graceMs: RUN_GRACE_MS });
+    const run = await this.runs.claimNext({ runtime, bridgeId: req.bridgeId, tasks: req.taskSlots > 0, busyProfiles: req.busyProfiles, now: this.clock.now(), graceMs: RUN_GRACE_MS });
     if (!run) return null;
     const conversationId = run.source.type === "conversation" ? run.source.id : null;
     const taskId = run.source.type === "task" ? run.source.id : null;

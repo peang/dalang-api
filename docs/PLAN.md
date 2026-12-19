@@ -19,8 +19,8 @@ Dalang gak terikat ke Hermes. Hermes cuma salah satu runtime di balik bridge.
 
 | # | Isi | Status |
 |---|---|---|
-| 1 | Project, tugas, dan langkah yang diatur PM | PR ini |
-| 2 | Folder dan surat tugas | Belum |
+| 1 | Project, tugas, dan langkah yang diatur PM | Jalan |
+| 2 | Folder dan surat tugas | PR ini |
 | 3 | Persetujuan | Belum |
 | 4 | Key dan pintu | Belum |
 | 5 | Kabar ke Telegram | Belum |
@@ -35,20 +35,18 @@ Dalang gak terikat ke Hermes. Hermes cuma salah satu runtime di balik bridge.
 - Status tugas: Antre (`queued`), Dikerjain (`working`), Nunggu lu (`waiting`), Selesai (`done`), Gagal (`failed`), Batal (`cancelled`).
 - PM langsung jalan tanpa nunjukin rencana dulu. Dia bikin satu langkah, cek hasilnya, baru bikin langkah berikutnya.
 - Hasil tiap langkah disimpan di Dalang dan diterusin ke langkah yang butuh. File besar tetap di folder, yang dicatat lokasinya.
-- Satu project ngerjain satu tugas dulu (`maxParallelTasks`), karena tugas-tugasnya makai folder yang sama.
 
 ### 2. Folder dan surat tugas
 
 - Bridge ngirim daftar **nama** folder di dalam Works. Irvan centang per project di dalang-web.
-- Pas klaim, Dalang ngasih surat tugas: tugas, nama folder, nama key, aturan. Bridge yang nerjemahin nama ke lokasi asli
+- Pas klaim, Dalang ngasih surat tugas: tugas, nama folder, nama key (mulai tahap 4), aturan. Bridge yang nerjemahin nama ke lokasi asli
   dan nolak apa pun di luar Works. Socket cuma buat bel "ada kerjaan".
-- Satu container per tugas yang lagi dikerjain, dihapus setelahnya. Folder asli tetap ada. Tugas yang nunggu Irvan
+- Satu container per langkah yang lagi dikerjain, dihapus setelahnya. Folder asli tetap ada. Tugas yang nunggu Irvan
   dan obrolan biasa gak makan container.
-- Kunci dipindah dari per project ke per folder: dua tugas di folder yang sama antre, walaupun beda project.
-- Jumlah container maksimal ngikutin memori Mac mini.
-- Alat yang jalan di luar container (browser, cron, dan sejenisnya) dimatiin atau dipindah ke dalam.
-
-Sampai tahap ini jadi, `folders` di project cuma keterangan buat agent, belum jadi batas.
+- Kunci per folder: dua tugas di folder yang sama antre, walaupun beda project. Tugas bisa milih sebagian folder project.
+- Jumlah container maksimal ngikutin memori Docker. Satu agent ngerjain satu langkah dalam satu waktu.
+- Agent yang alatnya masih jalan di luar container (browser, cron, dan sejenisnya) ditolak bridge buat tugas, sampai profile-nya
+  disiapin. Obrolan tetap bisa.
 
 ### 3. Persetujuan
 
@@ -104,8 +102,9 @@ Sampai tahap ini jadi, `folders` di project cuma keterangan buat agent, belum ja
 |---|---|---|
 | Internet dari container | Terbuka, tapi key dan layanan Mac mini ketutup. Project sensitif pakai daftar situs | Tahap 4 |
 | Repo ini public | Jadiin private | Kapan aja |
-| Memori Docker | Cukup buat 1-2 tugas coding sekaligus. Ditambah kalau kurang | Tahap 2 |
 
 ## Dicek nanti
 
+- File yang ditulis agent tapi nanti dijalanin di luar container (git hook, script build) belum dijaga. Tahap 4.
+- Obrolan dan langkah tugas di agent yang sama makai container yang sama selama langkahnya jalan.
 - Stop dari Dalang production dengan bridge versi terbaru, pas login Google udah kepakai.

@@ -40,11 +40,16 @@ diabaikan, jadi frame baru (misalnya chat) bisa ditambah tanpa mutusin bridge la
 
 | Method | Path | Body | Jawaban |
 |---|---|---|---|
-| POST | `/v1/bridge/claim` | `{"runtime":"hermes","bridgeId"}` | `200 {run, spec}` atau `204` kalau gak ada tugas |
+| POST | `/v1/bridge/claim` | `{"runtime":"hermes","bridgeId","taskSlots"?,"busyProfiles"?}` | `200 {run, spec}` atau `204` kalau gak ada tugas |
 | POST | `/v1/bridge/runs/:id/complete` | `{"ok","output","error","sessionId","tokens":{},"costUsd"}` | `200 {run}`, `409` kalau bukan run bridge ini |
-| POST | `/v1/bridge/heartbeat` | `{"runtimes","running","concurrency","version","startedAt"}` | `204` (cadangan kalau socket putus) |
+| POST | `/v1/bridge/heartbeat` | `{"runtimes","running","concurrency","version","startedAt","folders"?}` | `204`. Pas bridge nyala, lalu tiap 60 detik |
 
-`spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, taskId, sessionKey}`.
+`spec` = `{runId, runtime, agent:{id,name,role,profile,provider,model}, systemPrompt, prompt, timeoutMs, conversationId, workOrder, sessionKey}`.
+
+**Langkah tugas.** `workOrder` = `{taskId, projectId, folders}`, atau `null` buat obrolan dan run biasa. Isinya nama folder,
+bukan path. Bridge yang tau lokasi aslinya, nolak nama yang gak dikenal, dan jalanin langkahnya di container sendiri yang cuma
+dapat folder itu. `taskSlots` = sisa tempat container di mesin itu; `0` atau gak diisi = gak dikasih langkah tugas.
+`busyProfiles` = profile yang container-nya lagi kepakai.
 
 - `sessionKey` sama buat semua pesan di satu obrolan (`dalang-conv-<id>`), dan unik buat tugas biasa
   (`dalang-run-<id>`). Bridge pakai ini sebagai id sesi runtime, jadi konteks obrolan nyambung.

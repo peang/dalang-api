@@ -93,6 +93,8 @@ export const ClaimRequest = z.object({
   bridgeId: z.string().trim().min(1).max(80),
   /** How many more task steps fit in workspaces on that machine. A bridge that does not say cannot make them, and gets none. */
   taskSlots: z.number().int().min(0).max(1000).default(0),
+  /** Profiles that cannot start a step of a task right now, e.g. because their one workspace is in use. */
+  busyProfiles: z.array(z.string().max(60)).max(1000).default([]),
 });
 
 /** Grace on top of the run's own timeout before Dalang gives up on a silent bridge. */

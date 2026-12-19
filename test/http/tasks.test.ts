@@ -253,7 +253,10 @@ describe("tasks", () => {
     expect(await t.claim(0)).toBeNull();
     await t.call("POST", "/v1/runs", { agentId: "be", prompt: "halo" });
     expect((await t.claim(0)).spec).toMatchObject({ workOrder: null, prompt: "halo" });
-    expect((await t.claim(2)).spec.workOrder.projectId).toBe("jusus");
+    const busy = async (busyProfiles: string[]) =>
+      (await t.asBridge("POST", "/v1/bridge/claim", { runtime: "hermes", bridgeId: "mac-mini", taskSlots: 2, busyProfiles })).status;
+    expect(await busy(["pm"])).toBe(204);
+    expect(await busy(["backend-engineer"])).toBe(200);
   });
 
   it("keeps the folder list when a bridge reports without one", async () => {
